@@ -805,10 +805,10 @@ class JarvisService : Service() {
             worker.execute { if (!locked) runCatching { phraseMap = memoryStore.phraseCorrections() } }
         }
         val key = Routine.key(spoken)
-        val voice = RoutineVoice.parse(spoken)
-        if (voice is RoutineVoice.Command.Cancel) { handleCancel(null); return }
-        val resume = voice is RoutineVoice.Command.Resume
-        val explicitRoutine = voice != null
+        val routineVoice = RoutineVoice.parse(spoken)
+        if (routineVoice is RoutineVoice.Command.Cancel) { handleCancel(null); return }
+        val resume = routineVoice is RoutineVoice.Command.Resume
+        val explicitRoutine = routineVoice != null
         val task = if (explicitRoutine) spoken else PhraseCorrector.apply(spoken, phraseMap)
         // Phrases about the tasks themselves are never tasks: "cancel", "stop that, open YouTube", "what are you doing".
         when (val control = if (explicitRoutine) null else TaskControl.parse(task)) {
@@ -837,8 +837,8 @@ class JarvisService : Service() {
             resume -> pausedRoutine?.takeIf { it.routine in routines.all() }
             memoryIntent != null || fast != null -> null
             else -> {
-                val name = when (voice) {
-                    is RoutineVoice.Command.Run -> voice.name ?: ""
+                val name = when (routineVoice) {
+                    is RoutineVoice.Command.Run -> routineVoice.name ?: ""
                     else -> key
                 }
                 routines.all().firstOrNull { Routine.key(it.name) == name || Routine.key(it.name) == RoutineVoice.alias(name) }?.let(::RoutineRun)

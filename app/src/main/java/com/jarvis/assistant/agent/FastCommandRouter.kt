@@ -463,7 +463,7 @@ object FastCommandRouter {
                 }
                 context.startActivity(intent)
                 val displayTime = String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
-                FastCommandResult(true, true, msg(isKo, "Alarm set for $displayTime.", "알람을 $displayTime에 맞춰 달라고 했어요."))
+                FastCommandResult(true, true, msg(isKo, "Alarm set for $displayTime.", "알람을 ${displayTime}에 맞춰 달라고 했어요."))
             } catch (e: Exception) {
                 FastCommandResult(true, false, msg(isKo, "Could not set alarm.", "알람을 맞춰지 못했어요."))
             }
