@@ -15,8 +15,12 @@ object Lexicon {
         "헤이", "자비스", "제발", "좀")
     private val TRAILING = setOf("please", "plz", "pls", "na", "yaar", "jaldi", "now", "abhi", "제발", "좀")
 
-    /** Devanagari spellings are matched without nukta, so keys and input go through [devKey]. */
-    private fun devKey(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace("\u093C", "")
+    /**
+     * Devanagari spellings are matched without nukta, so keys and input go through [devKey]. Only text that
+     * actually contains Devanagari is decomposed: NFD would split Hangul syllables into Jamo and break Korean words.
+     */
+    private fun devKey(s: String) = if (s.any { it in '\u0900'..'\u097F' })
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace("\u093C", "") else s
 
     private val WORDS: Map<String, String> = mapOf(
         // verbs and helpers

@@ -24,7 +24,7 @@ class KoreanSupportTest {
     @Test fun koreanListensWithGoogleAndSpeaksKorean() {
         assertEquals("ko-KR", ReplyLanguage.recognizerTag("ko", Locale.US))
         assertEquals(Locale.KOREAN, ReplyLanguage.ttsLocale("ko"))
-        assertEquals("en-US", ReplyLanguage.ttsLocale("en").language)
+        assertEquals("en", ReplyLanguage.ttsLocale("en").language)
         assertTrue(ReplyLanguage.instruction("ko").contains("Always answer in Korean"))
         assertTrue(JarvisService.chatPrompt("ko").contains("Always answer in Korean"))
         // English and Hindi modes still answer in English.
