@@ -344,7 +344,7 @@ class FastActionExecutor(
         val url = if (youtube) "https://www.youtube.com/results?search_query=$q" else "https://www.google.com/search?q=$q"
         val ok = startIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         val where = if (youtube) "YouTube" else "Google"
-        return Result(true, ok, if (ok) t("Searching $where for ${cmd.query}.", "$where에서 ${cmd.query} 검색할게요.") else t("I couldn't start the search.", "검색을 시작하지 못했어요."))
+        return Result(true, ok, if (ok) t("Searching $where for ${cmd.query}.", "${where}에서 ${cmd.query} 검색할게요.") else t("I couldn't start the search.", "검색을 시작하지 못했어요."))
     }
 
     private fun openSettings(cmd: FastCommand.OpenSettings): Result {
@@ -422,7 +422,7 @@ class FastActionExecutor(
         }
         val labelKo = when {
             cmd.seconds % 3600 == 0 -> "${cmd.seconds / 3600}시간"
-            minutes > 0 && cmd.seconds % 60 == 0 -> "$minutes분"
+            minutes > 0 && cmd.seconds % 60 == 0 -> "${minutes}분"
             else -> "${cmd.seconds}초"
         }
         return Result(true, ok, if (ok) t("I've asked your clock app to start a $label timer.", "시계 앱에 $labelKo 타이머를 시작해 달라고 했어요.")
