@@ -56,6 +56,9 @@ Offline mode uses the built-in model through an app-private socket. To use Termu
 "stop that, open Chrome" · "what are you doing" · "when I say you too, I mean youtube" · "remember that I prefer short answers" ·
 "offline mode" · "is the local model running".
 
+In Korean mode: "손전등 켜줘" · "소리 50으로" · "5분 타이머" · "알람 7시" · "와이파이 켜줘" · "최근 앱 열어줘" ·
+"홍길동한테 전화해" · "연락처에서 홍길동 찾아줘" · "홍길동 번호 알려줘" · "유튜브 고양이 틀어줘" · "루틴 실행" · "취소".
+
 ## 6. Logs for me if something misbehaves
 
 Tags: `JarvisLatency` (stage timings incl. first speech), `JarvisTiming` (model requests, stream first-token time), `EmbeddedRuntime`,

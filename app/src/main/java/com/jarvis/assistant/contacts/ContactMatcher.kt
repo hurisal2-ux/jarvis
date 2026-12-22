@@ -64,14 +64,18 @@ object Translit {
 object ContactMatcher {
     /** Words people use for family members; each row is one person, so "mom" finds a contact saved as "Mummy". */
     private val KIN = listOf(
-        setOf("mom", "mother", "mummy", "mama", "maa", "ma", "mum", "ammi", "amma", "mommy", "mammi", "mummi", "mumma", "mamma"),
-        setOf("dad", "father", "papa", "pappa", "daddy", "abbu", "baba", "pa"),
-        setOf("brother", "bhai", "bhaiya", "bro", "bhaijaan"),
-        setOf("sister", "didi", "behen", "bhen", "sis", "baji"),
-        setOf("wife", "biwi", "patni"),
-        setOf("husband", "pati"),
-        setOf("grandmother", "nani", "dadi", "granny", "grandma"),
-        setOf("grandfather", "nana", "dada", "grandpa"),
+        setOf("mom", "mother", "mummy", "mama", "maa", "ma", "mum", "ammi", "amma", "mommy", "mammi", "mummi", "mumma", "mamma",
+            "엄마", "어머니", "어무니", "맘", "마미"),
+        setOf("dad", "father", "papa", "pappa", "daddy", "abbu", "baba", "pa",
+            "아빠", "아버지", "아부지", "아범"),
+        setOf("brother", "bhai", "bhaiya", "bro", "bhaijaan",
+            "형", "오빠", "형님", "남동생", "동생"),
+        setOf("sister", "didi", "behen", "bhen", "sis", "baji",
+            "누나", "언니", "여동생", "누이"),
+        setOf("wife", "biwi", "patni", "아내", "와이프", "마누라", "집사람"),
+        setOf("husband", "pati", "남편", "신랑"),
+        setOf("grandmother", "nani", "dadi", "granny", "grandma", "할머니", "할멈"),
+        setOf("grandfather", "nana", "dada", "grandpa", "할아버지", "할아범"),
     )
     private val TITLES = setOf("mr", "mrs", "ms", "dr", "sir", "madam", "ji", "uncle", "aunty", "auntie", "shri", "the")
 
@@ -101,6 +105,10 @@ object ContactMatcher {
         tier("words") { t, _ -> qTokens.all { w -> w in t } }?.let { return it }
         tier("kin") { t, _ -> qTokens.size == 1 && kinGroup(qTokens[0])?.let { g -> t.any { it in g } } == true }?.let { return it }
         if (qc.length >= 3) tier("prefix") { t, _ -> qTokens.all { w -> t.any { it.startsWith(w) } } }?.let { return it }
+        // Korean vocative particle on a short name: "홍길동이", "홍길동아" -> "홍길동"
+        tier("vocative") { t, _ ->
+            qTokens.size == 1 && qTokens[0].length >= 3 && qTokens[0].last() in "이가아" && t.any { it == qTokens[0].dropLast(1) }
+        }?.let { return it }
         if (qc.length >= 4) {
             val maxEdits = if (qc.length >= 6) 2 else 1
             tier("fuzzy") { t, full -> t.any { AppMatcher.editDistance(it, qc) <= maxEdits } || AppMatcher.editDistance(full.replace(" ", ""), qc) <= maxEdits }?.let { return it }
@@ -116,6 +124,13 @@ object ContactMatcher {
         if (a.isEmpty()) return null
         val ordinal = mapOf("first" to 0, "pehla" to 0, "pehle" to 0, "1" to 0, "one" to 0, "second" to 1, "doosra" to 1, "dusra" to 1, "2" to 1, "two" to 1, "third" to 2, "teesra" to 2, "3" to 2, "three" to 2)
         a.firstNotNullOfOrNull { ordinal[it] }?.let { idx -> candidates.getOrNull(idx)?.let { return it } }
+        // Korean ordinals: "첫번째", "두번째", "3번"
+        val joined = normalizeName(answer).replace(" ", "").removeSuffix("거").removeSuffix("꺼").removeSuffix("사람").removeSuffix("분")
+        val koOrdinal = mapOf("첫" to 0, "첫번째" to 0, "첫째" to 0, "1번" to 0, "첫번" to 0,
+            "두" to 1, "두번째" to 1, "둘째" to 1, "2번" to 1,
+            "세번째" to 2, "셋째" to 2, "3번" to 2,
+            "네번째" to 3, "넷째" to 3, "4번" to 3)[joined]
+        koOrdinal?.let { idx -> candidates.getOrNull(idx)?.let { return it } }
         val hits = candidates.filter { c -> val t = tokens(c.name); a.any { w -> w in t || t.any { it.startsWith(w) && w.length >= 3 } } }
         if (hits.size == 1) return hits.single()
         val strict = candidates.filter { c -> val t = tokens(c.name); a.all { w -> w in t } }

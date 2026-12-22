@@ -81,7 +81,8 @@ class HomeFragment : Fragment() {
 
     private fun refresh() {
         val ctx = requireContext()
-        ui.wakeExample.text = getString(R.string.wake_example, settings.wakePromptPhrase)
+        ui.wakeExample.text = if (settings.speechLanguage == "ko") "“${settings.wakePromptPhrase}, 손전등 켜줘”라고 말해 보세요"
+            else getString(R.string.wake_example, settings.wakePromptPhrase)
         val running = JarvisService.running
         val phase = if (running) JarvisService.phase else Phase.OFF
         ui.reactor.mode = when (phase) {

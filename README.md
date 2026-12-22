@@ -157,10 +157,10 @@ Small local models struggle with long, multi-step phone tasks. If results are un
 
 ## Instant commands, memory and AI modes
 
-Simple commands run without the AI model, so they are fast and work offline: "open YouTube", "go back", "scroll down", "volume up", "turn on the flashlight", "pause the music", "set a timer for 5 minutes", "what time is it", "search for pizza near me". Hinglish ("YouTube kholo", "awaaz kam karo") and Devanagari Hindi work too. Anything else goes to the AI as before.
+Simple commands run without the AI model, so they are fast and work offline: "open YouTube", "go back", "scroll down", "volume up", "turn on the flashlight", "pause the music", "set a timer for 5 minutes", "what time is it", "search for pizza near me". Hinglish ("YouTube kholo", "awaaz kam karo"), Devanagari Hindi and Korean work too. Korean examples: "손전등 켜줘", "소리 50으로", "다음 곡", "5분 타이머", "알람 7시", "와이파이 켜줘", "최근 앱 열어줘", "스크린샷 찍어줘", "홍길동한테 전화해", "연락처에서 홍길동 찾아줘", "홍길동 번호 알려줘", "유튜브 고양이 틀어줘". Contact lookup ("홍길동 번호 알려줘", "연락처에서 홍길동 찾아줘") needs the contacts permission; calling opens the dialer with the number filled in. Anything else goes to the AI as before.
 
 - **AI mode** (Settings > Assistant): *Auto* uses the on-phone model for short simple questions and cloud models for hard, current-events or Hindi ones; *Online* prefers the cloud; *Offline* never leaves the phone. Say "offline mode" / "online mode" / "automatic mode" to switch.
-- **Memory**: "when I say yt, open YouTube", "remember that I prefer short answers", "forget my wifi name", "what do you remember". Manage everything in Settings > Assistant > Memories. It stays on the phone.
+- **Memory**: "when I say yt, open YouTube", "remember that I prefer short answers", "forget my wifi name", "what do you remember"; in Korean: "내가 유튜브라고 하면 유튜브 열어줘", "기억해줘 저녁 7시 약속", "잊어버려 여행 계획", "뭐 기억하고 있어". Manage everything in Settings > Assistant > Memories. It stays on the phone.
 - **On-phone model**: Offline mode uses the built-in runtime. Install its model and the English recognition and Kokoro assets before going offline. Typed commands and on-screen replies are available when a speech asset is missing. For an optional HTTPS Termux profile in Auto or Online mode, see [docs/INSTALL.md](docs/INSTALL.md) for the one-time Termux setup that lets Jarvis start and restart `llama-server`.
 - Design notes and honest limits: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 

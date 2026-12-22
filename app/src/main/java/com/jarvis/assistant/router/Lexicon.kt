@@ -77,10 +77,18 @@ object Lexicon {
         "뒤로" to "back", "홈" to "home", "홈으로" to "home", "가" to "jao", "가줘" to "jao", "가세요" to "jao",
         "카메라" to "camera", "설정" to "settings", "와이파이" to "wifi", "블루투스" to "bluetooth",
         "타이머" to "timer", "알람" to "alarm",
+        // more Korean nouns and spellings
+        "후레쉬" to "flashlight", "후래쉬" to "flashlight", "스피커" to "volume",
+        "스샷" to "screenshot", "캡처" to "screenshot", "캡처해" to "screenshot", "캡처해줘" to "screenshot",
+        "캡처해주세요" to "screenshot", "캡처해라" to "screenshot", "캡처해봐" to "screenshot", "화면캡처" to "screenshot",
+        "위" to "up", "아래" to "down", "밑" to "down", "뒤로가기" to "back",
+        "잠가" to "lock", "잠가줘" to "lock", "잠가주세요" to "lock", "잠그기" to "lock", "잠글래" to "lock",
+        "잠궈주세요" to "lock", "잠궈주라" to "lock",
+        "빠른" to "quick", "유튜브로" to "youtube", "모드로" to "모드",
     )
 
     /** Korean particles that stick to the end of a noun ("손전등을", "볼륨이"). Stripped only to find the noun in [KO]. */
-    private val KO_PARTICLES = listOf("에서는", "에서", "으로", "한테", "에게", "까지", "부터", "을", "를", "은", "는", "이", "가", "에", "도", "만")
+    private val KO_PARTICLES = listOf("에서는", "에서", "으로", "한테", "에게", "까지", "부터", "을", "를", "은", "는", "이", "가", "에", "도", "만", "로")
 
     private fun ko(token: String): String? {
         KO[token]?.let { return it }

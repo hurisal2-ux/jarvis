@@ -14,10 +14,10 @@ sealed interface RoutineStep {
     data class Timer(val minutes: Int) : RoutineStep { init { require(minutes in 1..1440) } }
     data class App(val label: String, val pkg: String) : RoutineStep { init { require(label.isNotBlank() && pkg.isNotBlank()) } }
 
-    fun label(context: Context): String = when (this) {
-        is Volume -> context.getString(R.string.routine_volume_value, percent)
-        is Timer -> context.getString(R.string.routine_timer_value, minutes)
-        is App -> context.getString(R.string.routine_app_value, label)
+    fun label(context: Context, ko: Boolean = false): String = when (this) {
+        is Volume -> if (ko) "미디어 볼륨을 ${percent}%로 설정" else context.getString(R.string.routine_volume_value, percent)
+        is Timer -> if (ko) "${minutes}분 타이머 시작" else context.getString(R.string.routine_timer_value, minutes)
+        is App -> if (ko) "${label} 앱 열기" else context.getString(R.string.routine_app_value, label)
     }
 
     fun command(): FastCommand = when (this) {
@@ -87,21 +87,61 @@ class RoutineStore(context: Context) {
     }
 }
 
+/** Spoken routine commands: English, Hindi and Korean ("루틴 실행", "루틴 계속", "루틴 취소", "공부 시간 루틴 실행해줘"). */
+object RoutineVoice {
+    sealed interface Command {
+        data class Run(val name: String?) : Command
+        data object Resume : Command
+        data object Cancel : Command
+    }
+
+    private val CANCEL_KO = Regex("""^(?:루틴\s*(?:취소|중지|중단|멈춰|그만|정지)(?:\s*(?:해|해줘|해주세요|요))?|(?:취소|중지|중단)\s*루틴(?:\s*(?:해|해줘|해주세요))?)$""")
+    private val RESUME_KO = Regex("""^(?:루틴\s*(?:계속|이어서|재개)(?:\s*(?:해|해줘|해주세요|요))?|(?:계속|이어서)\s*루틴(?:\s*(?:해|해줘|해주세요))?)$""")
+    private val RUN_PREFIX_KO = Regex("""^루틴\s*(?:실행|시작)(?:\s*(?:해|해줘|해주세요|요))?(?:\s+(.+))?$""")
+    private val RUN_SUFFIX_KO = Regex("""^(.+?)\s*루틴\s*(?:실행|시작)(?:\s*(?:해|해줘|해주세요|요))?$""")
+    private val RUN_MIDDLE_KO = Regex("""^루틴\s+(.+?)\s*(?:실행|시작)(?:\s*(?:해|해줘|해주세요|요))?$""")
+
+    fun parse(raw: String): Command? {
+        val key = Routine.key(raw)
+        if (key.isEmpty()) return null
+        if (key == "cancel routine" || key == "stop routine" || key == "रूटीन रोकें" || CANCEL_KO.matches(key)) return Command.Cancel
+        if (key == "continue routine" || key == "resume routine" || key == "रूटीन जारी रखें" || RESUME_KO.matches(key)) return Command.Resume
+        if (key == "run routine") return Command.Run(null)
+        if (key.startsWith("run routine ")) return Command.Run(key.removePrefix("run routine ").trim().ifEmpty { null })
+        if (key == "रूटीन चलाओ") return Command.Run(null)
+        if (key.startsWith("रूटीन चलाओ ")) return Command.Run(key.removePrefix("रूटीन चलाओ ").trim().ifEmpty { null })
+        RUN_PREFIX_KO.matchEntire(key)?.let { m -> return Command.Run(m.groupValues[1].trim().ifEmpty { null }) }
+        RUN_SUFFIX_KO.matchEntire(key)?.let { m -> return Command.Run(m.groupValues[1].trim().ifEmpty { null }) }
+        RUN_MIDDLE_KO.matchEntire(key)?.let { m -> return Command.Run(m.groupValues[1].trim().ifEmpty { null }) }
+        return null
+    }
+
+    /** Korean nicknames for the built-in routine. */
+    fun alias(key: String): String? = when (key) {
+        "스터디 타임", "스터디타임", "공부 시간", "공부시간", "공부 모드", "공부모드", "스터디" -> "study time"
+        else -> null
+    }
+}
+
 /** A failed step has already been attempted. Continuing starts at the next step, even for a timer. */
 data class RoutineRun(val routine: Routine, val next: Int = 0, val skipped: Int = 0) {
     data class Result(val success: Boolean, val message: String, val remaining: RoutineRun? = null)
 
-    fun execute(context: Context, canAct: () -> Boolean, perform: (RoutineStep, String) -> String?): Result {
+    fun execute(context: Context, canAct: () -> Boolean, ko: Boolean = false, perform: (RoutineStep, String) -> String?): Result {
         for (i in next until routine.steps.size) {
-            if (!canAct()) return Result(false, context.getString(R.string.routine_stopped))
+            if (!canAct()) return Result(false, if (ko) "루틴을 멈췄어요." else context.getString(R.string.routine_stopped))
             val step = routine.steps[i]
-            val progress = context.getString(R.string.routine_progress, i + 1, routine.steps.size, step.label(context))
+            val progress = if (ko) "${i + 1}/${routine.steps.size}단계. ${step.label(context, true)}."
+                else context.getString(R.string.routine_progress, i + 1, routine.steps.size, step.label(context))
             val failure = perform(step, progress) ?: continue
             val rest = if (i < routine.steps.lastIndex) copy(next = i + 1, skipped = skipped + 1) else null
-            val message = context.getString(R.string.routine_failed, progress, failure)
-            return Result(false, if (rest == null) message else "$message ${context.getString(R.string.routine_continue_hint)}", rest)
+            val message = if (ko) "$progress $failure" else context.getString(R.string.routine_failed, progress, failure)
+            val hint = if (ko) "이 단계를 건너뛰고 이어서 하려면 “루틴 계속”이라고 말하고, 멈추려면 “취소”라고 말하세요."
+                else context.getString(R.string.routine_continue_hint)
+            return Result(false, if (rest == null) message else "$message $hint", rest)
         }
-        return if (skipped == 0) Result(true, context.getString(R.string.routine_done, routine.name))
-        else Result(false, context.resources.getQuantityString(R.plurals.routine_partial, skipped, routine.name, skipped))
+        return if (skipped == 0) Result(true, if (ko) "${routine.name} 루틴을 마쳤어요." else context.getString(R.string.routine_done, routine.name))
+        else Result(false, if (ko) "${routine.name} 루틴을 마쳤어요. ${skipped}단계를 건너뛰었어요."
+            else context.resources.getQuantityString(R.plurals.routine_partial, skipped, routine.name, skipped))
     }
 }

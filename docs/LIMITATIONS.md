@@ -18,7 +18,7 @@
 
 **Not implemented**
 - Streaming the model's answer into speech sentence by sentence (Kokoro already speaks a finished answer sentence by sentence).
-- Calling or messaging a contact by name without the model (needs READ_CONTACTS); those requests go to the phone agent, with the confirmation gate.
+- Contact lookup by name without the model ("연락처에서 ○○ 찾아줘", "○○ 번호 알려줘", "○○ 전화번호 찾아줘", "연락처 검색") and calling a contact name ("○○한테 전화해", "call Rahul") need READ_CONTACTS. Calling opens the dialer with the number filled in (ACTION_DIAL); Jarvis never places the call itself. Names are matched in Latin, Devanagari and Hangul; a name that fits several contacts lists the candidates instead of guessing. Messaging a contact by name still goes to the phone agent, with the confirmation gate.
 - Searching inside other apps without the model; those go to the phone agent.
 - Saving whole conversations or searching old chats (by design only explicit notes and taught app names are stored).
 - openWakeWord, JNI-embedded llama.cpp, other model sizes: evaluated on paper only (see ARCHITECTURE.md); no measurement supports a change.

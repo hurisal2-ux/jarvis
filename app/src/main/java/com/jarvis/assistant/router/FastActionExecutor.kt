@@ -1,6 +1,5 @@
 package com.jarvis.assistant.router
 
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -124,7 +123,7 @@ class FastActionExecutor(
         is FastCommand.Media -> media(cmd.action)
         is FastCommand.WebSearch -> webSearch(cmd)
         is FastCommand.Guide -> {
-            if (cmd.topic == null) Result(true, true, app.getString(R.string.guide_topics))
+            if (cmd.topic == null) Result(true, true, if (ko) "“글자 크기 바꾸는 방법 알려줘”, “다크 모드 켜는 방법”, “카톡 알림 설정 방법”처럼 말해 보세요." else app.getString(R.string.guide_topics))
             else withPhoneControl { svc ->
                 val target = if (cmd.topic != GuideTopic.NOTIFICATIONS) null else {
                     val apps = installedApps()
@@ -134,12 +133,13 @@ class FastActionExecutor(
                             PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
                         apps.singleOrNull { it.packageName == foreground && it.packageName != home }
                     }
-                    else apps.singleOrNull { Lexicon.normalize(it.label) == cmd.appName }
+                    else apps.singleOrNull { cmd.appName?.let { a -> Lexicon.normalize(it.label) == Lexicon.normalize(a) } == true }
                 }
-                if (cmd.topic == GuideTopic.NOTIFICATIONS && target == null) Result(true, false, app.getString(R.string.guide_name_app))
+                if (cmd.topic == GuideTopic.NOTIFICATIONS && target == null) Result(true, false,
+                    if (ko) "어느 앱인지 말해 주세요. 예: “카카오톡 알림 설정 방법 알려줘”." else app.getString(R.string.guide_name_app))
                 else {
                     val outcome = com.jarvis.assistant.accessibility.SettingsGuide(svc).run(cmd.topic, target?.packageName, canAct)
-                    Result(true, outcome == R.string.guide_changed, app.getString(outcome))
+                    Result(true, outcome == R.string.guide_changed, guideText(outcome))
                 }
             }
         }
@@ -156,6 +156,7 @@ class FastActionExecutor(
                 else t("I couldn't open the dialer.", "다이얼러를 열지 못했어요."))
         }
         is FastCommand.CallContact -> callContact(cmd.name, canAct, asker)
+        is FastCommand.FindContact -> findContact(cmd.name, canAct)
         is FastCommand.PlayYouTube -> if (settings.aiMode == AiMode.OFFLINE) Result(true, false, "YouTube search requires an online mode.") else playYouTube(cmd.query, recordStep, canAct)
         is FastCommand.TapText -> withPhoneControl { svc ->
             val msg = svc.tapByText(cmd.text, canAct)
@@ -256,8 +257,28 @@ class FastActionExecutor(
     }
 
     private inline fun withPhoneControl(block: (JarvisAccessibilityService) -> Result): Result {
-        val svc = a11y ?: return Result(true, false, "Please turn on phone control in the Jarvis app first.")
+        val svc = a11y ?: return Result(true, false, t("Please turn on phone control in the Jarvis app first.", "먼저 Jarvis 앱에서 폰 제어를 켜 주세요."))
         return block(svc)
+    }
+
+    /** Korean replies for the settings guides, keeping the English resources for other languages. */
+    private fun guideText(id: Int): String {
+        if (!ko) return app.getString(id)
+        return when (id) {
+            R.string.guide_topics -> "“글자 크기 바꾸는 방법 알려줘”, “다크 모드 켜는 방법”, “카톡 알림 설정 방법”처럼 말해 보세요."
+            R.string.guide_name_app -> "어느 앱인지 말해 주세요. 예: “카카오톡 알림 설정 방법 알려줘”."
+            R.string.guide_dark -> "강조된 다크 테마 항목을 눌러 설정을 바꿔 주세요."
+            R.string.guide_dark_find -> "디스플레이에서 다크 테마 또는 다크 모드를 찾아 스크롤해 보세요."
+            R.string.guide_font_page -> "강조된 항목을 눌러 글자 크기 설정을 열어 주세요."
+            R.string.guide_font_find -> "글자 크기 또는 디스플레이 크기와 텍스트를 찾아보세요. 필요하면 스크롤하세요."
+            R.string.guide_font_slider -> "강조된 글자 크기 슬라이더를 읽기 편한 크기까지 움직여 주세요."
+            R.string.guide_notifications -> "강조된 스위치를 눌러 이 앱의 알림을 허용하거나 차단해 주세요."
+            R.string.guide_notifications_find -> "이 앱 알림의 맨 위 스위치를 찾아보세요."
+            R.string.guide_changed -> "설정을 바꿨어요. 이 화면에서 다시 조절할 수 있어요."
+            R.string.guide_unavailable -> "이 휴대폰에서는 그 설정 화면을 열지 못했어요."
+            R.string.guide_ended -> "가이드를 마쳤어요."
+            else -> app.getString(id)
+        }
     }
 
     // ---- Sound, flashlight, media ----
@@ -341,10 +362,15 @@ class FastActionExecutor(
         if (settings.aiMode == AiMode.OFFLINE) return Result(true, false, "Web search requires an online mode.")
         val q = URLEncoder.encode(cmd.query, "UTF-8")
         val youtube = cmd.site == "youtube"
-        val url = if (youtube) "https://www.youtube.com/results?search_query=$q" else "https://www.google.com/search?q=$q"
+        val naver = cmd.site == "naver"
+        val url = when {
+            youtube -> "https://www.youtube.com/results?search_query=$q"
+            naver -> "https://search.naver.com/search.naver?query=$q"
+            else -> "https://www.google.com/search?q=$q"
+        }
         val ok = startIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        val where = if (youtube) "YouTube" else "Google"
-        return Result(true, ok, if (ok) t("Searching $where for ${cmd.query}.", "${where}에서 ${cmd.query} 검색할게요.") else t("I couldn't start the search.", "검색을 시작하지 못했어요."))
+        val where = if (youtube) "YouTube" else if (naver) "Naver" else "Google"
+        return Result(true, ok, if (ok) t("Searching $where for ${cmd.query}.", "${if (naver) "네이버" else where}에서 ${cmd.query} 검색할게요.") else t("I couldn't start the search.", "검색을 시작하지 못했어요."))
     }
 
     private fun openSettings(cmd: FastCommand.OpenSettings): Result {
@@ -481,64 +507,91 @@ class FastActionExecutor(
         return null
     }
 
-    // ---- Calling ----
+    // ---- Calling & contacts ----
 
     private fun askForPermissions() {
         startIntent(PermissionActivity.intent(app))
     }
 
+    private fun contactsPermissionMessage() = t(
+        "I need permission to read your contacts first. I've opened the permission screen.",
+        "연락처 권한을 먼저 허용해 주세요. 권한 화면을 열었어요."
+    )
+
+    /** Contact names (with a number when known) for the "which one?" reply. */
+    private fun candidates(list: List<ContactEntry>): String = list.take(5).joinToString(if (ko) ", " else " or ") { c ->
+        val n = ContactMatcher.bestNumber(c)
+        if (n != null) "${c.name} ${n.number}" else c.name
+    }
+
+    private fun numberType(type: String): String = when (type) {
+        "mobile" -> t("mobile", "휴대폰")
+        "home" -> t("home", "집")
+        "work" -> t("work", "직장")
+        else -> t("other", "기타")
+    }
+
     private fun callContact(name: String, canAct: () -> Boolean, asker: ((String) -> String?)?): Result {
         if (!resolver.hasContactsPermission()) {
             askForPermissions()
-            return Result(true, false, "I need permission to read your contacts before I can call $name. I've opened the permission screen.")
+            return Result(true, false, contactsPermissionMessage())
         }
         val match = ContactMatcher.find(name, resolver.contacts())
         val contact: ContactEntry = when {
-            match.matches.isEmpty() -> return Result(true, false, "I couldn't find anyone called $name in your contacts.")
+            match.matches.isEmpty() -> return Result(true, false, t("I couldn't find anyone called $name in your contacts.", "연락처에서 $name 님을 찾지 못했어요."))
             match.ambiguous -> {
-                val options = match.matches.joinToString(" or ") { it.name }
-                if (asker == null) return Result(true, false, "$name matches $options. Please say the full name.")
-                val answer = asker("Which one: $options?")
+                val options = candidates(match.matches)
+                if (asker == null) return Result(true, true, t("$name matches $options. Please say the full name.",
+                    "$name 님과 비슷한 연락처가 ${match.matches.size}개 있어요: $options. 이름을 더 자세히 말씀해 주세요."))
+                val answer = asker(t("Which one: $options?", "어느 분인가요? $options"))
                 ContactMatcher.pick(answer.orEmpty(), match.matches)
-                    ?: return Result(true, false, "I'm not sure which one you meant, so I haven't called anyone.")
+                    ?: return Result(true, false, t("I'm not sure which one you meant, so I haven't opened the dialer.", "어느 분인지 확실하지 않아서 다이얼러를 열지 않았어요."))
             }
             else -> match.matches.single()
         }
-        val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, "${contact.name} has no phone number saved.")
+        val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, t("${contact.name} has no phone number saved.", "${contact.name} 님은 저장된 전화번호가 없어요."))
+        if (!canAct()) return Result(true, false, t("Task stopped.", "작업을 멈췄어요."))
+        // Jarvis never places the call itself: the dialer opens with the number filled in, and the user taps call.
+        return dialInstead(contact, number)
+    }
 
-        // A call is never placed on a guess: sound-alike matches are always confirmed, and so is everything else unless
-        // the user turned confirmations off. Without a way to ask, the dialer is opened instead of calling.
-        val weak = match.how in setOf("fuzzy", "sound", "prefix")
-        if (settings.confirmSensitive || weak) {
-            if (asker == null) return dialInstead(contact, number)
-            val answer = asker("Call ${ContactMatcher.describe(contact, number)} at ${number.number}?")
-            if (!SensitiveActions.isYes(answer)) return Result(true, true, "Okay, I won't call.")
+    /** "○○ 번호 알려줘", "연락처에서 ○○ 찾아줘": speaks the contact's name and phone number. A blank name opens the Contacts app. */
+    private fun findContact(name: String, canAct: () -> Boolean): Result {
+        if (name.isBlank()) return openContactsApp(canAct)
+        if (!resolver.hasContactsPermission()) {
+            askForPermissions()
+            return Result(true, false, contactsPermissionMessage())
         }
-        if (!canAct()) return Result(true, false, "Task stopped.")
-        return placeCall(contact, number)
+        val match = ContactMatcher.find(name, resolver.contacts())
+        if (match.matches.isEmpty()) return Result(true, false, t("I couldn't find anyone called $name in your contacts.", "연락처에서 $name 님을 찾지 못했어요."))
+        if (match.matches.size > 1) {
+            val options = candidates(match.matches)
+            return Result(true, true, t("$name matches ${match.matches.size} contacts: $options. Please say the full name.",
+                "$name 님과 비슷한 연락처가 ${match.matches.size}개 있어요: $options. 이름을 더 자세히 말씀해 주세요."))
+        }
+        val contact = match.matches.single()
+        val number = ContactMatcher.bestNumber(contact)
+            ?: return Result(true, false, t("${contact.name} has no phone number saved.", "${contact.name} 님은 저장된 전화번호가 없어요."))
+        val msg = if (ko) "${contact.name} 님 ${numberType(number.type)} 번호는 ${number.number} 예요."
+            else "${contact.name}'s ${numberType(number.type)} number is ${number.number}."
+        return Result(true, true, msg)
+    }
+
+    private fun openContactsApp(canAct: () -> Boolean): Result {
+        val m = AppMatcher.match("contacts", installedApps())
+        val entry = m.app
+            ?: return Result(true, false, t("I couldn't find the Contacts app on this phone. Tell me a name and I'll look it up.",
+                "이 휴대폰에서 연락처 앱을 찾지 못했어요. 이름을 말해 주시면 연락처에서 찾아볼게요."))
+        return launchApp(entry, m.how, canAct)
     }
 
     private fun uriFor(n: PhoneNumber) = Uri.parse("tel:" + Uri.encode(n.number.filter { it.isDigit() || it == '+' }))
 
     private fun dialInstead(contact: ContactEntry, number: PhoneNumber): Result {
         val ok = startIntent(Intent(Intent.ACTION_DIAL, uriFor(number)))
-        return Result(true, ok, if (ok) "I opened the dialer with ${contact.name}'s number. Tap call to place it." else "I couldn't open the dialer.")
-    }
-
-    // CALL_PHONE is checked through ContactResolver.hasCallPermission() just below; lint cannot see through that.
-    @SuppressLint("MissingPermission")
-    private fun placeCall(contact: ContactEntry, number: PhoneNumber): Result {
-        if (!resolver.hasCallPermission()) {
-            askForPermissions()
-            val r = dialInstead(contact, number)
-            return r.copy(message = if (r.success) "I'm not allowed to place calls yet, so I opened the dialer with ${contact.name}'s number. Tap call." else r.message)
-        }
-        if (!startIntent(Intent(Intent.ACTION_CALL, uriFor(number)))) return Result(true, false, "I couldn't start the call to ${contact.name}.")
-        if (!resolver.hasPhoneStatePermission()) {
-            return Result(true, true, "I've asked Android to call ${contact.name}. I can't confirm that it connected.", irreversible = true)
-        }
-        return if (waitUntil(7_000) { resolver.inCall() }) Result(true, true, "Calling ${contact.name}.", irreversible = true)
-        else Result(true, false, "I asked Android to call ${contact.name}, but the call didn't start.", irreversible = true)
+        return Result(true, ok,
+            if (ok) t("I opened the dialer with ${contact.name}'s number. Tap call to place it.", "${contact.name} 님 번호로 다이얼러를 열었어요. 통화 버튼을 누르면 걸려요.")
+            else t("I couldn't open the dialer.", "다이얼러를 열지 못했어요."))
     }
 
     // ---- Things Jarvis can answer itself ----
@@ -607,32 +660,35 @@ class FastActionExecutor(
 
     /** Carries out a memory request. Only called for sentences the user spoke. */
     fun handleMemory(intent: MemoryIntent): Result {
-        val store = memory() ?: return Result(true, false, "My memory isn't available right now.")
+        val store = memory() ?: return Result(true, false, t("My memory isn't available right now.", "지금은 기억 기능을 쓸 수 없어요."))
+        val refused = t(SensitiveFilter.REFUSAL, "비밀번호나 개인 번호처럼 보여서 저장하지 않을게요.")
         return when (intent) {
             is MemoryIntent.TeachApp -> teach(store, intent)
             is MemoryIntent.TeachPhrase -> {
-                if (SensitiveFilter.isSensitive(intent.phrase) || SensitiveFilter.isSensitive(intent.meaning)) Result(true, false, SensitiveFilter.REFUSAL)
+                if (SensitiveFilter.isSensitive(intent.phrase) || SensitiveFilter.isSensitive(intent.meaning)) Result(true, false, refused)
                 else {
                     store.addPhraseCorrection(intent.phrase, intent.meaning)
-                    Result(true, true, "Got it. When I hear \"${intent.phrase}\", I'll understand \"${intent.meaning}\".")
+                    Result(true, true, t("Got it. When I hear \"${intent.phrase}\", I'll understand \"${intent.meaning}\".",
+                        "알겠어요. \"${intent.phrase}\"라고 들리면 \"${intent.meaning}\"로 알아들을게요."))
                 }
             }
             is MemoryIntent.Remember -> {
-                if (SensitiveFilter.isSensitive(intent.text)) return Result(true, false, SensitiveFilter.REFUSAL)
+                if (SensitiveFilter.isSensitive(intent.text)) return Result(true, false, refused)
                 val id = store.addFact(intent.text, intent.style)
-                if (id >= 0) Result(true, true, if (intent.style) "Okay, I'll keep that in mind." else "Okay, I'll remember that.")
-                else Result(true, false, "I couldn't save that.")
+                if (id >= 0) Result(true, true, if (intent.style) t("Okay, I'll keep that in mind.", "알겠어요, 기억해 둘게요.") else t("Okay, I'll remember that.", "알겠어요, 기억할게요."))
+                else Result(true, false, t("I couldn't save that.", "저장하지 못했어요."))
             }
             is MemoryIntent.Forget -> {
                 val n = store.forget(intent.what)
-                if (n > 0) Result(true, true, "Okay, I forgot $n ${if (n == 1) "thing" else "things"}.")
-                else Result(true, true, "I don't have anything saved about that.")
+                if (n > 0) Result(true, true, t("Okay, I forgot $n ${if (n == 1) "thing" else "things"}.", "알겠어요, ${n}개 잊었어요."))
+                else Result(true, true, t("I don't have anything saved about that.", "그런 걸 기억하고 있는 게 없어요."))
             }
             MemoryIntent.ListAll -> {
                 val items = store.all()
-                if (items.isEmpty()) Result(true, true, "I haven't saved anything yet.")
-                else Result(true, true, "I remember ${items.size} ${if (items.size == 1) "thing" else "things"}. " +
-                    "The latest: ${items.take(3).joinToString("; ") { it.title }}. Open Memories in Jarvis to see or change them.")
+                if (items.isEmpty()) Result(true, true, t("I haven't saved anything yet.", "아직 기억하고 있는 게 없어요."))
+                else Result(true, true, t("I remember ${items.size} ${if (items.size == 1) "thing" else "things"}. " +
+                    "The latest: ${items.take(3).joinToString("; ") { it.title }}. Open Memories in Jarvis to see or change them.",
+                    "${items.size}개를 기억하고 있어요. 최근 것: ${items.take(3).joinToString("; ") { it.title }}. Jarvis의 기억 화면에서 보고 바꿀 수 있어요."))
             }
         }
     }
@@ -643,17 +699,18 @@ class FastActionExecutor(
         val entry = target.app
         if (entry == null) {
             return if (target.ambiguous.isNotEmpty()) {
-                Result(true, false, "${t.target} matches ${target.ambiguous.joinToString(" and ") { it.label }}. Please say the full app name.")
+                Result(true, false, t("${t.target} matches ${target.ambiguous.joinToString(" and ") { it.label }}. Please say the full app name.",
+                    "${t.target}와 비슷한 앱이 ${target.ambiguous.joinToString(", ") { it.label }} 여러 개 있어요. 정확한 앱 이름을 말해 주세요."))
             } else {
-                Result(true, false, "I couldn't find an app called ${t.target}, so I didn't save that.")
+                Result(true, false, t("I couldn't find an app called ${t.target}, so I didn't save that.", "${t.target}라는 앱을 찾지 못해서 저장하지 않았어요."))
             }
         }
         val already = AppMatcher.match(t.phrase, apps) { runCatching { store.appAlias(it) }.getOrNull() }.app
         if (already?.packageName == entry.packageName) {
-            return Result(true, true, "I already understand \"${t.phrase}\" as ${entry.label}.")
+            return Result(true, true, t("I already understand \"${t.phrase}\" as ${entry.label}.", "이미 \"${t.phrase}\"를 ${entry.label}(으)로 알아듣고 있어요."))
         }
         store.addAlias(t.phrase, entry.packageName, entry.label)
-        return Result(true, true, "Got it. When you say \"${t.phrase}\", I'll open ${entry.label}.")
+        return Result(true, true, t("Got it. When you say \"${t.phrase}\", I'll open ${entry.label}.", "알겠어요. \"${t.phrase}\"라고 하면 ${entry.label} 앱을 열게요."))
     }
 
     /** Saves "[phrase] -> [entry]" after the user repeated a failed command with the right name. */

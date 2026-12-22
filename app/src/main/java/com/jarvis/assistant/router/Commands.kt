@@ -35,6 +35,10 @@ sealed interface FastCommand {
 
     /** "call Rahul": the name is looked up in the contacts, never guessed between two people. */
     data class CallContact(val name: String) : FastCommand
+
+    /** "○○ 번호 알려줘", "연락처에서 ○○ 찾아줘": looks up a contact with [ContactResolver] and speaks name and number.
+     * A blank name means "show the contacts". */
+    data class FindContact(val name: String) : FastCommand
     data class TapText(val text: String) : FastCommand
     data class TypeText(val text: String) : FastCommand
     data object Screenshot : FastCommand

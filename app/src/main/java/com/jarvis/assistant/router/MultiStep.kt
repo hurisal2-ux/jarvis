@@ -27,12 +27,29 @@ object MultiStep {
     )
     private val HI_ENDINGS = listOf("kar do", "khol do", "chala do", "laga do", "bhej do", "dikha do", "badha do", "kam karo",
         "열어", "열어줘", "열어주세요", "보내", "보내줘", "보내주세요", "켜", "켜줘", "꺼", "꺼줘", "검색해", "검색해줘",
-        "틀어", "틀어줘", "실행해", "실행해줘", "잠궈", "잠궈줘", "찍어", "찍어줘", "눌러", "눌러줘", "입력해", "입력해줘", "걸어", "걸어줘")
+        "틀어", "틀어줘", "실행해", "실행해줘", "잠궈", "잠궈줘", "찍어", "찍어줘", "눌러", "눌러줘", "입력해", "입력해줘", "걸어", "걸어줘",
+        "열고", "켜고", "끄고", "틀고", "잠그고", "실행하고", "검색하고", "찾고", "보내고", "누르고", "입력하고", "걸고", "찍고", "하고", "만들고",
+        "열어서", "켜서", "검색해서", "찾아서", "보내서", "실행해서", "틀어서")
+
+    /** Korean compound connectors keep the verb with the step before ("손전등을 켜고 카메라를 열어줘"). */
+    private val KO_SPLIT = Regex("""^(.+?(?:열고|켜고|끄고|틀고|잠그고|실행하고|검색하고|찾고|보내고|누르고|입력하고|걸고|찍고|하고|만들고|열어서|켜서|검색해서|찾아서|보내서|실행해서|틀어서))\s+(.+)$""")
+
+    private fun splitKorean(text: String): List<String> {
+        val out = mutableListOf<String>()
+        var rest = text.trim()
+        while (rest.isNotEmpty()) {
+            val m = KO_SPLIT.matchEntire(rest) ?: break
+            out += m.groupValues[1].trim()
+            rest = m.groupValues[2].trim()
+        }
+        if (rest.isNotEmpty()) out += rest
+        return out
+    }
 
     /** The steps in what the user said, or a single step when it is one command. A comma separates steps like "and". */
     fun steps(raw: String): List<String> {
         val cleaned = Lexicon.clean(raw.replace(COMMA, " and ")).removePrefix("and ")
-        val parts = cleaned.split(CONNECTORS).map { it.trim() }.filter { it.isNotEmpty() }
+        val parts = cleaned.split(CONNECTORS).flatMap { splitKorean(it.trim()) }.map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.size < 2) return listOf(cleaned)
         // "turn on wifi and bluetooth", "search for tom and jerry": a part with no verb belongs to the one before.
         val steps = mutableListOf<String>()

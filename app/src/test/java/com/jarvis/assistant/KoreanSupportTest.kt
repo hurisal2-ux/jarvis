@@ -39,7 +39,7 @@ class KoreanSupportTest {
         assertEquals(FastCommand.OpenApp("pickle"), p("피클 열어"))
         assertEquals(FastCommand.OpenApp("settings"), p("설정 열어줘"))
         // Several actions in one Korean sentence go to phone control whole.
-        assertNull(p("카톡 열어서 수진이 방에 안녕 보내"))
+        assertNull(p("카톡 열어서 홍길동이 방에 안녕 보내"))
     }
 
     @Test fun koreanDeviceCommands() {
@@ -70,8 +70,8 @@ class KoreanSupportTest {
         assertEquals(FastCommand.SetTimer(300), p("타이머 5분"))
         assertEquals(FastCommand.SetAlarm(7, 0), p("알람 7시"))
         assertEquals(FastCommand.SetAlarm(19, 30), p("오후 7시 30분 알람"))
-        assertEquals(FastCommand.CallContact("수진"), p("수진한테 전화 걸어"))
-        assertEquals(FastCommand.CallContact("수진"), p("수진에게 전화해"))
+        assertEquals(FastCommand.CallContact("홍길동"), p("홍길동한테 전화 걸어"))
+        assertEquals(FastCommand.CallContact("홍길동"), p("홍길동에게 전화해"))
     }
 
     @Test fun koreanSearchAndYouTube() {
@@ -87,7 +87,7 @@ class KoreanSupportTest {
         assertFalse(Lexicon.hasHangul("kakaotalk"))
         // A Korean question about nothing on the phone goes to chat; a request using an app goes to phone control.
         assertTrue(TaskRouting.isConversation("뭐 하고 있어"))
-        assertFalse(TaskRouting.isConversation("카톡 열어서 수진이한테 안녕 보내"))
+        assertFalse(TaskRouting.isConversation("카톡 열어서 홍길동이한테 안녕 보내"))
     }
 
     @Test fun koreanSendButtonsAndAnswersNeedConfirmation() {

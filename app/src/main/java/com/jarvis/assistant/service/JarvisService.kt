@@ -54,6 +54,7 @@ import com.jarvis.assistant.tasks.TaskType
 import com.jarvis.assistant.routines.Routine
 import com.jarvis.assistant.routines.RoutineRun
 import com.jarvis.assistant.routines.RoutineStore
+import com.jarvis.assistant.routines.RoutineVoice
 import com.jarvis.assistant.runtime.RuntimeConfig
 import com.jarvis.assistant.router.AppMatcher
 import com.jarvis.assistant.router.FastActionExecutor
@@ -693,6 +694,7 @@ class JarvisService : Service() {
      * already done and cannot be undone. Instant commands and background answers are not touched.
      */
     private fun cancelForeground(): String? {
+        val ko = settings.speechLanguage == "ko"
         val wasPaused = pausedRoutine != null
         pausedRoutine = null
         val outcome = board.foreground()?.let { board.cancel(it.id) }
@@ -702,7 +704,7 @@ class JarvisService : Service() {
         activeSession?.cancel()
         activeSession = null
         cancelAck()
-        return outcome?.message() ?: getString(R.string.routine_stopped).takeIf { wasPaused }
+        return outcome?.message(ko) ?: if (ko) "루틴을 멈췄어요.".takeIf { wasPaused } else getString(R.string.routine_stopped).takeIf { wasPaused }
     }
 
     private fun typeOf(c: FastCommand) = when (c) {
@@ -732,22 +734,24 @@ class JarvisService : Service() {
 
     /** "Cancel", or "stop that, open YouTube". */
     private fun handleCancel(then: String?) {
+        val ko = settings.speechLanguage == "ko"
         val said = cancelForeground()
         interruptedWork = false
         heldDelivery = null
         if (then != null) {
-            if (said != null && said != "Cancelled.") pendingNote = said
+            if (said != null && said != "Cancelled." && said != "취소했어요.") pendingNote = said
             runTask(then)
             return
         }
         state = State.IDLE
         island { it.hide() }
-        update(said ?: "Nothing to cancel")
-        say(said ?: "There's nothing running.", interruptible = true) { resumeListening() }
+        update(said ?: if (ko) "취소할 작업이 없어요" else "Nothing to cancel")
+        say(said ?: if (ko) "지금 실행 중인 작업이 없어요." else "There's nothing running.", interruptible = true) { resumeListening() }
     }
 
     /** "Put that in the background (and open WhatsApp)". Only a spoken-answer task can; a screen task needs the screen. */
     private fun handleBackground(then: String?) {
+        val ko = settings.speechLanguage == "ko"
         val fg = board.foreground()
         val moved = fg != null && board.moveToBackground(fg.id)
         if (moved) {
@@ -761,9 +765,10 @@ class JarvisService : Service() {
             !moved && fg != null && then != null -> handleCancel(then) // a screen task cannot wait in the background: the new command replaces it
             else -> {
                 val msg = when {
-                    fg == null -> "Nothing is running."
-                    moved -> "Okay, I'll keep working on it in the background."
-                    else -> "That task is using the screen, so it can't run in the background. Say cancel to stop it."
+                    fg == null -> if (ko) "지금 실행 중인 작업이 없어요." else "Nothing is running."
+                    moved -> if (ko) "알겠어요, 백그라운드에서 계속할게요." else "Okay, I'll keep working on it in the background."
+                    else -> if (ko) "그 작업은 화면을 쓰고 있어서 백그라운드에서 할 수 없어요. 멈추려면 “취소”라고 말해 주세요."
+                        else "That task is using the screen, so it can't run in the background. Say cancel to stop it."
                 }
                 if (moved || fg == null) { state = State.IDLE; island { it.hide() } }
                 else { state = State.WORKING; island { it.working(fg?.text ?: "") } }
@@ -800,10 +805,10 @@ class JarvisService : Service() {
             worker.execute { if (!locked) runCatching { phraseMap = memoryStore.phraseCorrections() } }
         }
         val key = Routine.key(spoken)
-        if (key == "cancel routine" || key == "रूटीन रोकें") { handleCancel(null); return }
-        val resume = key == "continue routine" || key == "रूटीन जारी रखें"
-        val prefix = listOf("run routine", "रूटीन चलाओ").firstOrNull { key == it || key.startsWith("$it ") }
-        val explicitRoutine = resume || prefix != null
+        val voice = RoutineVoice.parse(spoken)
+        if (voice is RoutineVoice.Command.Cancel) { handleCancel(null); return }
+        val resume = voice is RoutineVoice.Command.Resume
+        val explicitRoutine = voice != null
         val task = if (explicitRoutine) spoken else PhraseCorrector.apply(spoken, phraseMap)
         // Phrases about the tasks themselves are never tasks: "cancel", "stop that, open YouTube", "what are you doing".
         when (val control = if (explicitRoutine) null else TaskControl.parse(task)) {
@@ -813,7 +818,7 @@ class JarvisService : Service() {
                 val running = board.foreground() != null
                 state = if (running) State.WORKING else State.IDLE
                 interruptedWork = false
-                say(board.describeRunning(), interruptible = true) { if (!running) { island { it.hide() }; resumeListening() } }
+                say(board.describeRunning(settings.speechLanguage == "ko"), interruptible = true) { if (!running) { island { it.hide() }; resumeListening() } }
                 return
             }
             null -> Unit
@@ -832,8 +837,11 @@ class JarvisService : Service() {
             resume -> pausedRoutine?.takeIf { it.routine in routines.all() }
             memoryIntent != null || fast != null -> null
             else -> {
-                val name = if (prefix == null) key else key.removePrefix(prefix).trim()
-                routines.all().firstOrNull { Routine.key(it.name) == name }?.let(::RoutineRun)
+                val name = when (voice) {
+                    is RoutineVoice.Command.Run -> voice.name ?: ""
+                    else -> key
+                }
+                routines.all().firstOrNull { Routine.key(it.name) == name || Routine.key(it.name) == RoutineVoice.alias(name) }?.let(::RoutineRun)
             }
         }
         val routineRequest = explicitRoutine || routine != null
@@ -867,7 +875,7 @@ class JarvisService : Service() {
         }
         val id = idCounter.incrementAndGet()
         board.start(id, task, type)
-        val keep = !routineRequest && !locked && settings.aiMode != AiMode.OFFLINE && memoryIntent == null && fast !is FastCommand.TypeText && fast !is FastCommand.Dial && fast !is FastCommand.CallContact
+        val keep = !routineRequest && !locked && settings.aiMode != AiMode.OFFLINE && memoryIntent == null && fast !is FastCommand.TypeText && fast !is FastCommand.Dial && fast !is FastCommand.CallContact && fast !is FastCommand.FindContact
         if (keep) history.start(id, task, forContext = type != TaskType.INSTANT)
         if (type != TaskType.INSTANT) {
             taskId = id
@@ -936,7 +944,8 @@ class JarvisService : Service() {
 
     private fun runRoutine(task: String, id: Int, run: RoutineRun?, resuming: Boolean) {
         worker.execute {
-            val busy = RoutineRun.Result(false, getString(R.string.routine_busy))
+            val ko = settings.speechLanguage == "ko"
+            val busy = RoutineRun.Result(false, if (ko) "다른 작업이 아직 화면을 쓰고 있어요. 잠시 후 루틴을 다시 시도해 주세요." else getString(R.string.routine_busy))
             val host = hostFor(id)
             val result = withUi(true, busy) {
                 val unlocked = try { waitForUnlock(id) } catch (_: InterruptedException) {
@@ -944,9 +953,14 @@ class JarvisService : Service() {
                     false
                 }
                 if (!unlocked) return@withUi RoutineRun.Result(false, UNLOCK_PROMPT)
-                if (run == null) return@withUi RoutineRun.Result(false, getString(
-                    if (resuming) R.string.routine_not_paused else R.string.routine_not_found))
-                run.execute(this, { !host.isCancelled }) { step, progress ->
+                if (run == null) {
+                    val msg = when {
+                        resuming -> if (ko) "이어서 할 멈춘 루틴이 없어요." else getString(R.string.routine_not_paused)
+                        else -> if (ko) "그 루틴을 찾지 못했어요. 홈 → 루틴에서 이름을 확인해 주세요." else getString(R.string.routine_not_found)
+                    }
+                    return@withUi RoutineRun.Result(false, msg)
+                }
+                run.execute(this, { !host.isCancelled }, ko) { step, progress ->
                     host.status(progress)
                     val action = fastActions.execute(step.command(), {}, { !host.isCancelled }, null)
                     action.message.takeUnless { action.success }

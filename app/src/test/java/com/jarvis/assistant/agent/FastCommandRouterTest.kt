@@ -88,4 +88,25 @@ class FastCommandRouterTest {
         val result = FastCommandRouter.execute(context, "What is the capital of France?")
         assertFalse("General question should not be intercepted by fast command router", result.handled)
     }
+
+    @Test
+    fun matchesKoreanCommands() {
+        val torch = FastCommandRouter.execute(context, "손전등 켜줘")
+        assertTrue("손전등 켜줘 should be handled", torch.handled)
+        assertTrue("Korean summary expected", torch.summary.contains("손전등"))
+        assertTrue("볼륨 올려줘 should be handled", FastCommandRouter.execute(context, "볼륨 올려줘").handled)
+        assertTrue("볼륨 40으로 should be handled", FastCommandRouter.execute(context, "볼륨 40으로").handled)
+        assertTrue("노래 재생해줘 should be handled", FastCommandRouter.execute(context, "노래 재생해줘").handled)
+        assertTrue("설정 열어줘 should be handled", FastCommandRouter.execute(context, "설정 열어줘").handled)
+        assertTrue("유튜브 열어줘 should be handled", FastCommandRouter.execute(context, "유튜브 열어줘").handled)
+    }
+
+    @Test
+    fun koreanContactLookupAsksForPermissionFirst() {
+        // Without the contacts permission the permission screen opens and the summary says so (fake name only).
+        val r = FastCommandRouter.execute(context, "홍길동 번호 알려줘")
+        assertTrue("홍길동 번호 알려줘 should be handled", r.handled)
+        assertFalse(r.success)
+        assertTrue(r.summary.contains("연락처 권한"))
+    }
 }
