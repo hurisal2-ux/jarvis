@@ -143,10 +143,10 @@ sealed interface TaskControl {
         private val CANCEL_THEN = Regex("""^\W*(?:please\s+)?(?:cancel|stop|abort|drop|never\s?mind|rehne\s+do|rehne\s+de|chhodo|chodo)(?:\s+(?:that|it|this))?(?:\s+(?:task|request|command|action))?[\s,.;:-]+(?:and\s+|then\s+|aur\s+)?(.+?)\W*$""", OPT)
         private val BACKGROUND = Regex("""^\W*(?:please\s+)?(?:(?:put|run|do|keep|move|send|leave)(?:\s+(?:that|it|this))?(?:\s+task)?\s+(?:in|to|into|on)\s+(?:the\s+)?background|background\s+(?:it|that|this)|(?:isko|usko|ise|use)?\s*background\s+(?:me|mein)\s+(?:daal\s+do|chalao|chalne\s+do|rakho))(?:[\s,.;:-]+(?:and\s+|then\s+|aur\s+)?(.+?))?\W*$""", OPT)
         private val STATUS = Regex("""^\W*(?:what(?:'s| is| are)?\s+(?:you\s+doing|running|happening)|what\s+are\s+you\s+working\s+on|any\s+tasks?\s+running|task\s+status|status\s+of\s+(?:the\s+)?task|kya\s+kar\s+rahe\s+ho)\W*$""", OPT)
-        private val CANCEL_KO = Regex("""^\W*(?:취소|그만|그만해|그만해줘|그만해요|그만해주세요|그만둬|그만둬줘|그만둬요|중지|중지해|중지해줘|중지해요|중지해주세요|중단|중단해|중단해줘|중단해요|멈춰|멈춰줘|멈춰요|멈춰주세요|멈춰라|(?:작업\s*)?(?:취소|그만|중지|중단)(?:\s*(?:해|해줘|해주세요|해요|요|줘))?|취소하고)\W*$""", OPT)
-        private val CANCEL_THEN_KO = Regex("""^\W*(?:취소|그만|멈춰|중지|중단)(?:해|해줘|해요|해주세요|둬|둬줘)?\s*(?:하고|후에|후|뒤에|뒤|그리고)?[\s,.;:-]+(.+?)\W*$""", OPT)
-        private val BACKGROUND_KO = Regex("""^\W*(?:(?:백그라운드|배경)(?:로|에서)?\s*(?:보내|보내줘|보내주세요|돌려|돌려줘|돌려주세요|실행해|실행해줘|계속해|계속해줘|계속|진행해|진행해줘|해줘|가|가줘|두고)|뒤에서\s*(?:계속해|계속해줘|계속|실행해|실행해줘|해줘)|뒤로\s*(?:보내|보내줘|돌려|돌려줘))(?:\s*(?:하고|고|후에|후|뒤에|뒤|그리고)?[\s,.;:-]+(.+?))?\W*$""", OPT)
-        private val STATUS_KO = Regex("""^\W*(?:뭐\s*하고\s*있어|뭐\s*하고\s*있어요|뭐하고\s*있어|뭐하고\s*있어요|뭐\s*해|뭐\s*해요|지금\s*뭐해|지금\s*뭐\s*하고\s*있어|무슨\s*작업\s*중이야|무슨\s*작업\s*중이에요|뭐\s*하는\s*중이야|뭐\s*하는\s*중이에요|뭐\s*작업\s*중이야|현재\s*작업\s*뭐야|작업\s*상태|작업\s*상태\s*알려줘|작업\s*상태\s*알려주세요|진행\s*상황|진행\s*상황\s*알려줘|진행\s*상황\s*알려주세요|뭐\s*진행\s*중이야)\W*$""", OPT)
+        private val CANCEL_KO = Regex("""^[\s,.!?~'"()·-]*(?:취소|그만|그만해|그만해줘|그만해요|그만해주세요|그만둬|그만둬줘|그만둬요|중지|중지해|중지해줘|중지해요|중지해주세요|중단|중단해|중단해줘|중단해요|멈춰|멈춰줘|멈춰요|멈춰주세요|멈춰라|(?:작업\s*)?(?:취소|그만|중지|중단)(?:\s*(?:해|해줘|해주세요|해요|요|줘))?|취소하고)[\s,.!?~]*$""", OPT)
+        private val CANCEL_THEN_KO = Regex("""^[\s,.!?~]*(?:취소|그만|멈춰|중지|중단)(?:해|해줘|해요|해주세요|둬|둬줘)?\s*(?:하고|후에|후|뒤에|뒤|그리고)?[\s,.;:-]+(.+?)[\s.!?~]*$""", OPT)
+        private val BACKGROUND_KO = Regex("""^[\s,.!?~]*(?:(?:백그라운드|배경)(?:로|에서)?\s*(?:보내|보내줘|보내주세요|돌려|돌려줘|돌려주세요|실행해|실행해줘|계속해|계속해줘|계속|진행해|진행해줘|해줘|가|가줘|두고)|뒤에서\s*(?:계속해|계속해줘|계속|실행해|실행해줘|해줘)|뒤로\s*(?:보내|보내줘|돌려|돌려줘))(?:\s*(?:하고|고|후에|후|뒤에|뒤|그리고)?[\s,.;:-]+(.+?))?[\s.!?~]*$""", OPT)
+        private val STATUS_KO = Regex("""^[\s,.!?~]*(?:뭐\s*하고\s*있어|뭐\s*하고\s*있어요|뭐하고\s*있어|뭐하고\s*있어요|뭐\s*해|뭐\s*해요|지금\s*뭐해|지금\s*뭐\s*하고\s*있어|무슨\s*작업\s*중이야|무슨\s*작업\s*중이에요|뭐\s*하는\s*중이야|뭐\s*하는\s*중이에요|뭐\s*작업\s*중이야|현재\s*작업\s*뭐야|작업\s*상태|작업\s*상태\s*알려줘|작업\s*상태\s*알려주세요|진행\s*상황|진행\s*상황\s*알려줘|진행\s*상황\s*알려주세요|뭐\s*진행\s*중이야)[\s,.!?~]*$""", OPT)
 
         fun parse(raw: String): TaskControl? {
             val text = raw.trim()
