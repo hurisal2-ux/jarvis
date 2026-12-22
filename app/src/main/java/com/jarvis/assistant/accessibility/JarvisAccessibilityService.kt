@@ -320,19 +320,20 @@ class JarvisAccessibilityService : AccessibilityService() {
         val pm = packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
-            .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
-            .distinctBy { it.second }
-        val q = name.trim().lowercase()
-        val match = apps.firstOrNull { it.first.lowercase() == q || it.second.lowercase() == q }
-            ?: apps.firstOrNull { it.first.lowercase().startsWith(q) }
-            ?: apps.firstOrNull { it.first.lowercase().contains(q) || q.contains(it.first.lowercase()) }
-            ?: return "No installed app matches '$name'. Installed apps include: " +
-                apps.map { it.first }.sorted().take(80).joinToString(", ")
-        val intent = pm.getLaunchIntentForPackage(match.second)
-            ?: return "'${match.first}' has no launch screen."
+            .map { com.jarvis.assistant.router.AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.activityInfo.name) }
+            .distinctBy { it.packageName }
+        val m = com.jarvis.assistant.router.AppMatcher.match(name, apps)
+        if (m.app == null) {
+            if (m.ambiguous.isNotEmpty()) return "More than one app matches '$name': " + m.ambiguous.joinToString(", ") { it.label }
+            return "No installed app matches '$name'. Installed apps include: " +
+                apps.map { it.label }.sorted().take(80).joinToString(", ")
+        }
+        val match = m.app
+        val intent = pm.getLaunchIntentForPackage(match.packageName)
+            ?: return "'${match.label}' has no launch screen."
         // Accessibility services are allowed to start activities from the background.
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
-        return "Opened ${match.first} (${match.second})."
+        return "Opened ${match.label} (${match.packageName})."
     }
 
     /** Starts [intent] from the background (accessibility services are allowed to). False if nothing can handle it. */

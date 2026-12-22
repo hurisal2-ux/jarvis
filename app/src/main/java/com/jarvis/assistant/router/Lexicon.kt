@@ -3,16 +3,17 @@ package com.jarvis.assistant.router
 import java.text.Normalizer
 
 /**
- * Turns what the speech recognizer heard (English, Hinglish in Roman letters, or Devanagari) into one plain,
- * lower-case Roman form the command parser can match. Pure logic, no Android classes.
+ * Turns what the speech recognizer heard (English, Hinglish in Roman letters, Devanagari, or Korean) into one plain,
+ * lower-case form the command parser can match. Pure logic, no Android classes.
  */
 object Lexicon {
     private const val DEVANAGARI_DIGITS = "०१२३४५६७८९"
     private val AM_PM = Regex("""\b([ap])\.\s?m\b\.?""")
     private val PUNCTUATION = Regex("""[^\p{L}\p{M}\p{N}:+\s]""")
     private val LEADING_PHRASES = listOf("can you", "could you", "would you", "will you", "can u")
-    private val LEADING = setOf("hey", "hi", "ok", "okay", "jarvis", "please", "plz", "pls", "kindly", "zara", "jara", "mujhe")
-    private val TRAILING = setOf("please", "plz", "pls", "na", "yaar", "jaldi", "now", "abhi")
+    private val LEADING = setOf("hey", "hi", "ok", "okay", "jarvis", "please", "plz", "pls", "kindly", "zara", "jara", "mujhe",
+        "헤이", "자비스", "제발", "좀")
+    private val TRAILING = setOf("please", "plz", "pls", "na", "yaar", "jaldi", "now", "abhi", "제발", "좀")
 
     /** Devanagari spellings are matched without nukta, so keys and input go through [devKey]. */
     private fun devKey(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace("\u093C", "")
@@ -51,7 +52,43 @@ object Lexicon {
         "ट्विटर" to "twitter", "स्नैपचैट" to "snapchat", "घड़ी" to "clock", "घडी" to "clock",
     ).mapKeys { devKey(it.key) }
 
-    /** Lower-case, no punctuation, Devanagari words and digits turned into Roman, single spaces. */
+    /**
+     * Korean nouns and names -> the plain English tokens the parser already matches. Order-free words only: Korean
+     * verb endings that decide the command ("열어", "틀어", "검색해", "전화 걸어") are matched by FastCommandRouter itself.
+     */
+    private val KO: Map<String, String> = mapOf(
+        // apps and services
+        "유튜브" to "youtube", "유튜브에서" to "youtube", "카카오톡" to "kakaotalk", "카톡" to "kakaotalk",
+        "왓츠앱" to "whatsapp", "와츠앱" to "whatsapp", "인스타그램" to "instagram", "인스타" to "instagram",
+        "페이스북" to "facebook", "크롬" to "chrome", "지메일" to "gmail", "구글" to "google", "네이버" to "naver",
+        "카카오맵" to "kakaomap", "카카오지도" to "kakaomap", "카카오t" to "kakaot", "토스" to "toss", "쿠팡" to "coupang",
+        "피클" to "pickle", "밴드" to "band",
+        // device words
+        "손전등" to "flashlight", "플래시" to "flashlight", "플래쉬" to "flashlight", "토치" to "torch",
+        "볼륨" to "volume", "음량" to "volume", "소리" to "volume", "음소거" to "mute", "무음" to "mute",
+        "음악" to "music", "노래" to "music",
+        "스크롤" to "scroll", "스크롤해" to "scroll", "스크롤해줘" to "scroll", "스크린샷" to "screenshot",
+        "잠금" to "lock", "잠궈" to "lock", "잠궈줘" to "lock", "화면잠금" to "screen lock",
+        "화면" to "screen", "위로" to "up", "아래로" to "down", "밑으로" to "down", "왼쪽" to "left", "오른쪽" to "right",
+        "뒤로" to "back", "홈" to "home", "홈으로" to "home", "가" to "jao", "가줘" to "jao", "가세요" to "jao",
+        "카메라" to "camera", "설정" to "settings", "와이파이" to "wifi", "블루투스" to "bluetooth",
+        "타이머" to "timer", "알람" to "alarm",
+    )
+
+    /** Korean particles that stick to the end of a noun ("손전등을", "볼륨이"). Stripped only to find the noun in [KO]. */
+    private val KO_PARTICLES = listOf("에서는", "에서", "으로", "한테", "에게", "까지", "부터", "을", "를", "은", "는", "이", "가", "에", "도", "만")
+
+    private fun ko(token: String): String? {
+        KO[token]?.let { return it }
+        for (p in KO_PARTICLES) {
+            if (token.length > p.length && token.endsWith(p)) {
+                KO[token.removeSuffix(p)]?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** Lower-case, no punctuation, Devanagari and Korean words turned into the tokens the parser matches, single spaces. */
     fun normalize(raw: String): String {
         var t = devKey(raw.lowercase())
         t = buildString(t.length) {
@@ -62,7 +99,11 @@ object Lexicon {
         }
         t = AM_PM.replace(t) { "${it.groupValues[1]}m" }
         t = PUNCTUATION.replace(t, " ")
-        return t.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ") { WORDS[it] ?: it }
+        return t.split(Regex("\\s+")).filter { it.isNotEmpty() }.mapNotNull { w ->
+            WORDS[w]?.let { return@mapNotNull it }
+            ko(w)?.let { return@mapNotNull it.ifEmpty { null } }
+            w
+        }.joinToString(" ")
     }
 
     /** [normalize] plus politeness words dropped from the start and end ("hey jarvis, can you open youtube please"). */
@@ -86,4 +127,7 @@ object Lexicon {
 
     /** True if the text contains Devanagari letters. */
     fun hasDevanagari(text: String) = text.any { it in '\u0900'..'\u097F' }
+
+    /** True if the text contains Hangul letters. */
+    fun hasHangul(text: String) = text.any { it in '\uAC00'..'\uD7A3' || it in '\u1100'..'\u11FF' || it in '\u3130'..'\u318F' }
 }

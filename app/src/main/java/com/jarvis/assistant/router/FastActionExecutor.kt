@@ -68,6 +68,9 @@ class FastActionExecutor(
 
     private val app = context.applicationContext
     private val a11y get() = JarvisAccessibilityService.instance
+    /** Korean mode: replies are spoken by a Korean voice, so they are written in Korean. */
+    private val ko get() = settings.speechLanguage == "ko"
+    private fun t(en: String, koText: String) = if (ko) koText else en
 
     @Volatile private var appCache: Pair<Long, List<AppEntry>>? = null
 
@@ -107,7 +110,14 @@ class FastActionExecutor(
         is FastCommand.Press -> press(cmd.key)
         is FastCommand.Scroll -> withPhoneControl { svc ->
             val msg = svc.scroll(null, cmd.direction)
-            Result(true, !msg.contains("failed"), if (msg.contains("failed")) "I couldn't scroll." else "Scrolled ${cmd.direction}.")
+            val failed = msg.contains("failed")
+            val dirKo = when (cmd.direction) {
+                "up" -> "위로"
+                "down" -> "아래로"
+                "left" -> "왼쪽으로"
+                else -> "오른쪽으로"
+            }
+            Result(true, !failed, if (failed) t("I couldn't scroll.", "스크롤하지 못했어요.") else t("Scrolled ${cmd.direction}.", "${dirKo} 스크롤했어요."))
         }
         is FastCommand.Volume -> volume(cmd)
         is FastCommand.Flashlight -> flashlight(cmd)
@@ -136,13 +146,14 @@ class FastActionExecutor(
         is FastCommand.OpenSettings -> openSettings(cmd)
         FastCommand.OpenCamera -> {
             val ok = startIntent(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-            Result(true, ok, if (ok) "Opening the camera." else "I couldn't open the camera.")
+            Result(true, ok, if (ok) t("Opening the camera.", "카메라를 열게요.") else t("I couldn't open the camera.", "카메라를 열지 못했어요."))
         }
         is FastCommand.SetAlarm -> setAlarm(cmd)
         is FastCommand.SetTimer -> setTimer(cmd)
         is FastCommand.Dial -> {
             val ok = startIntent(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(cmd.number))))
-            Result(true, ok, if (ok) "The dialer is open with that number. Tap call to place it." else "I couldn't open the dialer.")
+            Result(true, ok, if (ok) t("The dialer is open with that number. Tap call to place it.", "그 번호로 다이얼러를 열었어요. 통화 버튼을 누르면 걸려요.")
+                else t("I couldn't open the dialer.", "다이얼러를 열지 못했어요."))
         }
         is FastCommand.CallContact -> callContact(cmd.name, canAct, asker)
         is FastCommand.PlayYouTube -> if (settings.aiMode == AiMode.OFFLINE) Result(true, false, "YouTube search requires an online mode.") else playYouTube(cmd.query, recordStep, canAct)
@@ -152,15 +163,15 @@ class FastActionExecutor(
         }
         is FastCommand.TypeText -> withPhoneControl { svc ->
             val msg = try { svc.typeText(null, cmd.text, false) } catch (e: IllegalStateException) { e.message ?: "No text field is focused." }
-            Result(true, msg.startsWith("Typed"), if (msg.startsWith("Typed")) "Typed it." else msg)
+            Result(true, msg.startsWith("Typed"), if (msg.startsWith("Typed")) t("Typed it.", "입력했어요.") else msg)
         }
         FastCommand.Screenshot -> withPhoneControl { svc ->
             val msg = svc.pressKey("screenshot")
-            Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) "Taking a screenshot." else "I couldn't take a screenshot.")
+            Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) t("Taking a screenshot.", "스크린샷을 찍을게요.") else t("I couldn't take a screenshot.", "스크린샷을 찍지 못했어요."))
         }
         FastCommand.LockScreen -> withPhoneControl { svc ->
             val msg = svc.pressKey("lock")
-            Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) "Locking the screen." else "I couldn't lock the screen.")
+            Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) t("Locking the screen.", "화면을 잠글게요.") else t("I couldn't lock the screen.", "화면을 잠그지 못했어요."))
         }
         is FastCommand.Ask -> ask(cmd.kind)
         is FastCommand.SetMode -> setMode(cmd.mode)
@@ -188,16 +199,20 @@ class FastActionExecutor(
         val entry = m.app
         if (entry == null) {
             if (m.ambiguous.isNotEmpty()) {
-                return Result(true, false, "Which one: ${m.ambiguous.joinToString(" or ") { it.label }}? Please say the full name.")
+                val names = m.ambiguous.joinToString(if (ko) ", " else " or ") { it.label }
+                return Result(true, false, t("Which one: $names? Please say the full name.", "어느 건가요? $names 중에 말씀해 주세요."))
             }
-            m.notInstalled?.let { return Result(true, false, "${it.replaceFirstChar { c -> c.uppercase() }} isn't installed on this phone.") }
+            m.notInstalled?.let {
+                return Result(true, false, t("${it.replaceFirstChar { c -> c.uppercase() }} isn't installed on this phone.",
+                    "${it} 앱이 설치되어 있지 않아요."))
+            }
             return Result(false, false, "")
         }
         // A match that only "sounds like" the name is confirmed first. A yes teaches Jarvis the name for next time.
         if (m.how == "sound" && asker != null) {
-            val answer = asker("Did you mean ${entry.label}?")
-            if (!SensitiveActions.isYes(answer)) return Result(true, true, "Okay, I won't open it.")
-            if (!canAct()) return Result(true, false, "Task stopped.")
+            val answer = asker(t("Did you mean ${entry.label}?", "${entry.label} 말하는 건가요?"))
+            if (!SensitiveActions.isYes(answer)) return Result(true, true, t("Okay, I won't open it.", "알겠어요. 열지 않을게요."))
+            if (!canAct()) return Result(true, false, t("Task stopped.", "작업을 멈췄어요."))
             learnAlias(query, entry)
         }
         return launchApp(entry, m.how, canAct)
@@ -205,14 +220,17 @@ class FastActionExecutor(
 
     private fun launchApp(entry: AppEntry, how: String, canAct: () -> Boolean, requireForeground: Boolean = false): Result {
         val svc = a11y
-        if (!canAct()) return Result(true, false, "Task stopped.")
+        if (!canAct()) return Result(true, false, t("Task stopped.", "작업을 멈췄어요."))
         val started = if (svc != null) svc.openPackage(entry.packageName, entry.activity) else startLaunchIntent(entry.packageName)
-        if (!started) return Result(true, false, "I couldn't open ${entry.label}.", entry, how)
+        if (!started) return Result(true, false, t("I couldn't open ${entry.label}.", "${entry.label} 앱을 열지 못했어요."), entry, how)
         if (svc == null) {
-            return Result(true, false, "I tried to open ${entry.label}. Turn on phone control in Jarvis so I can open apps reliably.", entry, how)
+            return Result(true, false, t("I tried to open ${entry.label}. Turn on phone control in Jarvis so I can open apps reliably.",
+                "${entry.label} 앱을 열려고 했어요. 안정적으로 열려면 Jarvis의 폰 제어를 켜 주세요."), entry, how)
         }
         val shown = svc.waitForForeground(entry.packageName, FOREGROUND_WAIT_MS)
-        val msg = if (shown) "Opened ${entry.label}." else "I asked Android to open ${entry.label}, but I couldn't confirm it came to the front."
+        val msg = if (shown) t("Opened ${entry.label}.", "${entry.label} 열었어요.")
+            else t("I asked Android to open ${entry.label}, but I couldn't confirm it came to the front.",
+                "${entry.label} 앱을 열어 달라고 했는데 화면에 떴는지 확인하지 못했어요.")
         return Result(true, shown || !requireForeground, msg, entry, how)
     }
 
@@ -227,14 +245,14 @@ class FastActionExecutor(
         val msg = svc.pressKey(key)
         val ok = msg.startsWith("Pressed")
         val say = when (key) {
-            "back" -> "Going back."
-            "home" -> "Home."
-            "recents" -> "Recent apps."
-            "notifications" -> "Notifications."
-            "quick_settings" -> "Quick settings."
-            else -> "Done."
+            "back" -> t("Going back.", "뒤로 갈게요.")
+            "home" -> t("Home.", "홈으로 갈게요.")
+            "recents" -> t("Recent apps.", "최근 앱을 열게요.")
+            "notifications" -> t("Notifications.", "알림창을 열게요.")
+            "quick_settings" -> t("Quick settings.", "빠른 설정을 열게요.")
+            else -> t("Done.", "했어요.")
         }
-        Result(true, ok, if (ok) say else "I couldn't do that.")
+        Result(true, ok, if (ok) say else t("I couldn't do that.", "그건 못 했어요."))
     }
 
     private inline fun withPhoneControl(block: (JarvisAccessibilityService) -> Result): Result {
@@ -260,7 +278,7 @@ class FastActionExecutor(
             }
         }
         val percent = (am.getStreamVolume(stream) * 100f / max).roundToInt()
-        return Result(true, true, if (am.isStreamMute(stream)) "Muted." else "Volume is $percent percent.")
+        return Result(true, true, if (am.isStreamMute(stream)) t("Muted.", "음소거했어요.") else t("Volume is $percent percent.", "볼륨은 $percent%예요."))
     }
 
     private fun flashlight(cmd: FastCommand.Flashlight): Result {
@@ -269,7 +287,7 @@ class FastActionExecutor(
             val c = cm.getCameraCharacteristics(id)
             c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
                 c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: return Result(true, false, "This phone has no flashlight I can use.")
+        } ?: return Result(true, false, t("This phone has no flashlight I can use.", "이 폰에는 쓸 수 있는 손전등이 없어요."))
         if (!torchWatching) {
             cm.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper()))
             torchWatching = true
@@ -278,15 +296,15 @@ class FastActionExecutor(
         val want = cmd.on ?: !torchOn
         cm.setTorchMode(cameraId, want)
         waitUntil(800) { torchOn == want }
-        return if (torchOn == want) Result(true, true, if (want) "Flashlight on." else "Flashlight off.")
-        else Result(true, false, "I couldn't turn the flashlight ${if (want) "on" else "off"}.")
+        return if (torchOn == want) Result(true, true, if (want) t("Flashlight on.", "손전등 켰어요.") else t("Flashlight off.", "손전등 껐어요."))
+        else Result(true, false, if (want) t("I couldn't turn the flashlight on.", "손전등을 켜지 못했어요.") else t("I couldn't turn the flashlight off.", "손전등을 끄지 못했어요."))
     }
 
     private fun media(action: MediaAction): Result {
         val am = app.getSystemService(AudioManager::class.java)
         val playing = am.isMusicActive
         if (!playing && action != MediaAction.PLAY) {
-            return Result(true, action == MediaAction.PAUSE, "Nothing is playing right now.")
+            return Result(true, action == MediaAction.PAUSE, t("Nothing is playing right now.", "지금 재생 중인 게 없어요."))
         }
         val code = when (action) {
             MediaAction.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
@@ -298,13 +316,13 @@ class FastActionExecutor(
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         return when (action) {
             MediaAction.PAUSE ->
-                if (waitUntil(900) { !am.isMusicActive }) Result(true, true, "Paused.")
-                else Result(true, false, "I sent pause, but music is still playing.")
+                if (waitUntil(900) { !am.isMusicActive }) Result(true, true, t("Paused.", "일시정지했어요."))
+                else Result(true, false, t("I sent pause, but music is still playing.", "일시정지를 보냈는데 아직 음악이 재생 중이에요."))
             MediaAction.PLAY ->
-                if (playing || waitUntil(1500) { am.isMusicActive }) Result(true, true, "Playing.")
-                else Result(true, false, "I sent play, but nothing started. Open your music app first.")
-            MediaAction.NEXT -> Result(true, true, "Next track.")
-            MediaAction.PREVIOUS -> Result(true, true, "Previous track.")
+                if (playing || waitUntil(1500) { am.isMusicActive }) Result(true, true, t("Playing.", "재생할게요."))
+                else Result(true, false, t("I sent play, but nothing started. Open your music app first.", "재생을 보냈는데 시작되지 않았어요. 음악 앱을 먼저 열어 주세요."))
+            MediaAction.NEXT -> Result(true, true, t("Next track.", "다음 곡으로 넘길게요."))
+            MediaAction.PREVIOUS -> Result(true, true, t("Previous track.", "이전 곡으로 돌아갈게요."))
         }
     }
 
@@ -326,7 +344,7 @@ class FastActionExecutor(
         val url = if (youtube) "https://www.youtube.com/results?search_query=$q" else "https://www.google.com/search?q=$q"
         val ok = startIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         val where = if (youtube) "YouTube" else "Google"
-        return Result(true, ok, if (ok) "Searching $where for ${cmd.query}." else "I couldn't start the search.")
+        return Result(true, ok, if (ok) t("Searching $where for ${cmd.query}.", "$where에서 ${cmd.query} 검색할게요.") else t("I couldn't start the search.", "검색을 시작하지 못했어요."))
     }
 
     private fun openSettings(cmd: FastCommand.OpenSettings): Result {
@@ -350,10 +368,29 @@ class FastActionExecutor(
         }
         val ok = startIntent(Intent(action)) || startIntent(Intent(AndroidSettings.ACTION_SETTINGS))
         val name = cmd.page.replaceFirstChar { it.uppercase() }
+        val nameKo = when (cmd.page) {
+            "wifi" -> "와이파이"
+            "bluetooth" -> "블루투스"
+            "battery" -> "배터리"
+            "display" -> "디스플레이"
+            "sound" -> "소리"
+            "location" -> "위치"
+            "airplane" -> "비행기 모드"
+            "hotspot", "data" -> "모바일 데이터"
+            "apps" -> "앱"
+            "storage" -> "저장공간"
+            "accessibility" -> "접근성"
+            "developer" -> "개발자 옵션"
+            "date" -> "날짜"
+            "language" -> "언어"
+            "notification" -> "알림"
+            else -> "설정"
+        }
         return when {
-            !ok -> Result(true, false, "I couldn't open settings.")
-            cmd.toggleRequested -> Result(true, true, "Android doesn't let apps switch $name directly, so I opened its settings.")
-            else -> Result(true, true, "Opening $name settings.")
+            !ok -> Result(true, false, t("I couldn't open settings.", "설정을 열지 못했어요."))
+            cmd.toggleRequested -> Result(true, true, t("Android doesn't let apps switch $name directly, so I opened its settings.",
+                "Android는 앱이 ${nameKo}을(를) 직접 켜고 끄게 허용하지 않아서 설정 화면을 열었어요."))
+            else -> Result(true, true, t("Opening $name settings.", "${nameKo} 설정을 열게요."))
         }
     }
 
@@ -366,7 +403,9 @@ class FastActionExecutor(
         val ok = startIntent(intent)
         val h12 = if (cmd.hour % 12 == 0) 12 else cmd.hour % 12
         val label = "%d:%02d %s".format(Locale.US, h12, cmd.minute, if (cmd.hour < 12) "AM" else "PM")
-        return Result(true, ok, if (ok) "I've asked your clock app to set an alarm for $label." else "I couldn't find a clock app to set the alarm.")
+        val labelKo = "${if (cmd.hour < 12) "오전" else "오후"} ${h12}시 ${cmd.minute}분"
+        return Result(true, ok, if (ok) t("I've asked your clock app to set an alarm for $label.", "시계 앱에 $labelKo 알람을 맞춰 달라고 했어요.")
+            else t("I couldn't find a clock app to set the alarm.", "알람을 맞출 시계 앱을 찾지 못했어요."))
     }
 
     private fun setTimer(cmd: FastCommand.SetTimer): Result {
@@ -381,7 +420,13 @@ class FastActionExecutor(
             minutes > 0 && cmd.seconds % 60 == 0 -> "$minutes minute"
             else -> "${cmd.seconds} second"
         }
-        return Result(true, ok, if (ok) "I've asked your clock app to start a $label timer." else "I couldn't find a clock app to start the timer.")
+        val labelKo = when {
+            cmd.seconds % 3600 == 0 -> "${cmd.seconds / 3600}시간"
+            minutes > 0 && cmd.seconds % 60 == 0 -> "$minutes분"
+            else -> "${cmd.seconds}초"
+        }
+        return Result(true, ok, if (ok) t("I've asked your clock app to start a $label timer.", "시계 앱에 $labelKo 타이머를 시작해 달라고 했어요.")
+            else t("I couldn't find a clock app to start the timer.", "타이머를 시작할 시계 앱을 찾지 못했어요."))
     }
 
     // ---- Actions inside other apps ----
@@ -499,21 +544,27 @@ class FastActionExecutor(
     // ---- Things Jarvis can answer itself ----
 
     private fun ask(kind: QueryKind): Result = when (kind) {
-        QueryKind.TIME -> Result(true, true, "It's ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())}.")
-        QueryKind.DATE -> Result(true, true, "Today is ${SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())}.")
+        QueryKind.TIME -> Result(true, true, if (ko)
+            "지금은 ${SimpleDateFormat("a h시 mm분", Locale.KOREAN).format(Date())}이에요."
+        else "It's ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())}.")
+        QueryKind.DATE -> Result(true, true, if (ko)
+            "오늘은 ${SimpleDateFormat("yyyy년 M월 d일 EEEE", Locale.KOREAN).format(Date())}이에요."
+        else "Today is ${SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())}.")
         QueryKind.BATTERY -> {
             val bm = app.getSystemService(BatteryManager::class.java)
             val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            Result(true, true, "Battery is at $level percent${if (bm.isCharging) " and charging" else ""}.")
+            Result(true, true, if (ko)
+                "배터리는 $level%${if (bm.isCharging) "이고 충전 중이에요" else "예요"}."
+            else "Battery is at $level percent${if (bm.isCharging) " and charging" else ""}.")
         }
     }
 
     private fun setMode(mode: AiMode): Result {
         settings.aiMode = mode
         val msg = when (mode) {
-            AiMode.AUTO -> "Automatic mode. I'll pick the local or cloud model for each request."
-            AiMode.ONLINE -> "Online mode. I'll prefer your cloud models."
-            AiMode.OFFLINE -> "Offline mode. Only the local model will answer."
+            AiMode.AUTO -> t("Automatic mode. I'll pick the local or cloud model for each request.", "자동 모드로 할게요. 요청마다 알맞은 모델을 골라서 쓸게요.")
+            AiMode.ONLINE -> t("Online mode. I'll prefer your cloud models.", "온라인 모드로 할게요. 클라우드 모델을 먼저 쓸게요.")
+            AiMode.OFFLINE -> t("Offline mode. Only the local model will answer.", "오프라인 모드로 할게요. 이제 휴대폰 안의 모델만 대답해요.")
         }
         return Result(true, true, msg)
     }
@@ -545,10 +596,10 @@ class FastActionExecutor(
 
     private fun setLanguage(lang: String): Result {
         settings.speechLanguage = lang
-        return if (lang == "hi") {
-            Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
-        } else {
-            Result(true, true, "Okay. English with offline recognition.")
+        return when (lang) {
+            "hi" -> Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
+            "ko" -> Result(true, true, "알겠어요. 이제 한국어로 듣고 한국어로 대답할게요.")
+            else -> Result(true, true, "Okay. English with offline recognition.")
         }
     }
 

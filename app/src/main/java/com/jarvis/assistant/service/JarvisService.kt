@@ -459,7 +459,16 @@ class JarvisService : Service() {
     }
 
     /** What Jarvis says when woken and the user has not started speaking: the day's first greeting, otherwise "Yes?". */
-    private fun wakePrompt(): String = greeting.takeGreeting() ?: "Yes?"
+    private fun wakePrompt(): String {
+        if (settings.speechLanguage == "ko") {
+            if (greeting.isDue()) {
+                greeting.markGreeted()
+                return "안녕하세요. 무엇을 도와드릴까요?"
+            }
+            return "네?"
+        }
+        return greeting.takeGreeting() ?: "Yes?"
+    }
 
     /** Offline English recognition, unless the user chose Hindi/Hinglish (then Google's recognizer is used). */
     private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
@@ -483,8 +492,9 @@ class JarvisService : Service() {
             }
             text.isNullOrBlank() -> {
                 state = State.IDLE
-                update("Didn't catch that")
-                say("Sorry, I didn't catch that.", interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                update(if (settings.speechLanguage == "ko") "못 들었어요" else "Didn't catch that")
+                say(if (settings.speechLanguage == "ko") "죄송해요, 잘 못 들었어요." else "Sorry, I didn't catch that.",
+                    interruptible = true, public = true) { island { it.hide() }; resumeListening() }
             }
             VoiceInput.isStopCommand(text) -> {
                 val said = cancelForeground()
@@ -969,7 +979,9 @@ class JarvisService : Service() {
         cancelAck()
         val r = Runnable {
             pendingAck = null
-            if (!destroyed && !isStale(id) && state == State.WORKING) say(acks.next())
+            if (!destroyed && !isStale(id) && state == State.WORKING) {
+                say(if (settings.speechLanguage == "ko") KO_ACKS.random() else acks.next())
+            }
         }
         pendingAck = r
         main.postDelayed(r, ACK_DELAY_MS)
@@ -1012,7 +1024,7 @@ class JarvisService : Service() {
         streamerFor = null
         val streamed = streamer != null && streamer.spoken > 0
         // A streamed answer was already spoken piece by piece, so the greeting and notes are kept for the next reply.
-        val prefix = if (streamed) null else greeting.takePrefix()
+        val prefix = if (streamed) null else greeting.takePrefix()?.takeUnless { settings.speechLanguage == "ko" }
         val note = if (streamed) null else pendingNote.also { pendingNote = null }
         val result = AgentResult(result0.success, listOfNotNull(prefix, note, result0.summary).joinToString(" "))
         lastResult = result.summary.takeUnless { locked }
@@ -1260,7 +1272,8 @@ class JarvisService : Service() {
         /** A repeated command within this time after a failed one can teach Jarvis the first (mis-heard) name. */
         private const val RETRY_LEARN_MS = 20_000L
         private const val TRIM_RUNNING_CRITICAL = 15 // ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-
+        /** Short acknowledgements spoken in Korean mode for slow requests. Never used for instant commands. */
+        private val KO_ACKS = listOf("잠깐만요.", "확인해 볼게요.", "처리하고 있어요.", "조금만 기다려 주세요.")
         /** The chat model's system prompt. It changes only with the language setting, so it stays cacheable. */
         fun chatPrompt(speechLanguage: String) = "You are Jarvis, a helpful Android phone assistant. " +
             "Reply naturally and concisely. ${ReplyLanguage.instruction(speechLanguage)} " +

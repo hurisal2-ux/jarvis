@@ -13,6 +13,10 @@ object TaskRouting {
         "do", "does", "did", "can", "could", "should", "would", "will", "tell", "explain", "define", "describe",
         "calculate", "translate", "summarize", "summarise", "write", "hello", "hi", "thanks", "thank", "good",
         "kya", "kaun", "kyun", "kyon", "kaise", "kab", "kahan", "kitna", "kitne", "kitni", "batao", "samjhao",
+        // Korean questions and small talk
+        "뭐", "뭐야", "뭐지", "무엇", "왜", "어떻게", "어떤", "어때", "언제", "어디", "누구", "누가", "몇", "얼마",
+        "알려줘", "알려주세요", "설명해", "설명해줘", "번역해줘", "요약해줘", "계산해줘", "추천해줘", "써줘",
+        "안녕", "안녕하세요", "고마워", "고마워요", "감사합니다", "너는", "넌", "오늘", "지금",
     )
 
     /** Words that point at something on the phone: such a request needs phone control even when phrased as a question. */
@@ -25,6 +29,10 @@ object TaskRouting {
         "phone", "volume", "brightness", "flashlight", "torch", "battery", "storage",
         // Current information is looked up on the phone (a search), not guessed by the chat model.
         "weather", "news", "score", "traffic", "price", "stock",
+        // Korean words that point at the phone
+        "kakaotalk", "카톡", "카카오톡", "화면", "알림", "메시지", "문자", "전화", "통화", "사진", "앱", "열어", "보내",
+        "검색", "검색해", "소리", "지도", "마이크", "연락처", "이메일", "일정", "음성", "카메라", "설정", "와이파이",
+        "블루투스", "손전등", "배터리", "알람", "타이머", "음악", "노래", "영상", "사진첩",
     )
 
     /** "messaged", "called", "playing": a phone word in any of its common forms. */

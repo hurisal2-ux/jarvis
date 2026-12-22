@@ -8,7 +8,7 @@ package com.jarvis.assistant.router
 object MultiStep {
     /** A comma between words; not one inside a number such as 1,000. */
     private val COMMA = Regex(""",(?!\d)""")
-    private val CONNECTORS = Regex("""\s+(?:(?:and then|and also|after that|uske baad|and|then|also|aur|phir|fir)\s+)+""")
+    private val CONNECTORS = Regex("""\s+(?:(?:and then|and also|after that|uske baad|and|then|also|aur|phir|fir|그리고\s+나서|그리고|그다음|그러고|다음으로)\s+)+""")
 
     /** Verbs that start an English step. */
     private val VERBS = setOf(
@@ -25,7 +25,9 @@ object MultiStep {
         "kholo", "karo", "chalao", "bajao", "lagao", "dhundo", "dhoondo", "khojo", "bhejo", "dabao", "badhao", "ghatao",
         "band", "dikhao", "likho", "suno", "rakho", "hatao",
     )
-    private val HI_ENDINGS = listOf("kar do", "khol do", "chala do", "laga do", "bhej do", "dikha do", "badha do", "kam karo")
+    private val HI_ENDINGS = listOf("kar do", "khol do", "chala do", "laga do", "bhej do", "dikha do", "badha do", "kam karo",
+        "열어", "열어줘", "열어주세요", "보내", "보내줘", "보내주세요", "켜", "켜줘", "꺼", "꺼줘", "검색해", "검색해줘",
+        "틀어", "틀어줘", "실행해", "실행해줘", "잠궈", "잠궈줘", "찍어", "찍어줘", "눌러", "눌러줘", "입력해", "입력해줘", "걸어", "걸어줘")
 
     /** The steps in what the user said, or a single step when it is one command. A comma separates steps like "and". */
     fun steps(raw: String): List<String> {

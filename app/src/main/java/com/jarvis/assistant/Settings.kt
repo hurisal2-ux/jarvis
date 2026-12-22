@@ -281,10 +281,10 @@ class Settings(context: Context) {
         get() = AiMode.parse(prefs.getString("ai_mode", null))
         set(v) = prefs.edit().putString("ai_mode", v.name).apply()
 
-    /** "en" = offline English recognizer; "hi" = Google recognizer in Hindi (also understands Hinglish). */
+    /** "en" = offline English recognizer; "hi" = Google recognizer in Hindi (also understands Hinglish); "ko" = Google recognizer in Korean (answers are spoken in Korean). */
     var speechLanguage: String
         get() = prefs.getString("speech_lang", "en") ?: "en"
-        set(v) = prefs.edit().putString("speech_lang", if (v == "hi") "hi" else "en").apply()
+        set(v) = prefs.edit().putString("speech_lang", if (v == "hi") "hi" else if (v == "ko") "ko" else "en").apply()
 
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean

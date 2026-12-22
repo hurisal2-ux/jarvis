@@ -566,7 +566,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         const val CONTINUATION_MS = 3500L
         /** Words after which a sentence is not finished. */
         private val CONTINUES = setOf("and", "then", "also", "plus", "but", "after", "before", "so", "to", "for", "with",
-            "the", "a", "an", "of", "in", "on", "into", "aur", "phir", "fir", "uske", "baad", "ke")
+            "the", "a", "an", "of", "in", "on", "into", "aur", "phir", "fir", "uske", "baad", "ke",
+            "그리고", "그러고", "그다음", "하고", "해서", "다음에", "뒤에", "에서", "한테", "에게")
 
         /** True when [text] stops in the middle of a sentence, so more is coming. */
         fun endsMidSentence(text: String): Boolean = words(text).lastOrNull() in CONTINUES
@@ -583,7 +584,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         private const val MAX_BLOCKED_RESTARTS = 2   // after that, assume the phone really outputs digital silence
 
         /** Words that mean "be quiet" when said over Jarvis. */
-        val STOP_WORDS = setOf("stop", "wait", "cancel", "quiet", "enough", "pause", "hold", "shush")
+        val STOP_WORDS = setOf("stop", "wait", "cancel", "quiet", "enough", "pause", "hold", "shush",
+            "멈춰", "멈춰줘", "그만", "그만해", "취소", "정지", "중지", "조용히")
 
         /** Lower-case words, letters and apostrophes only. */
         fun words(text: String): List<String> =
@@ -627,7 +629,9 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         fun isStopCommand(text: String): Boolean {
             val t = words(text).joinToString(" ")
             return t in setOf("stop", "stop it", "stop that", "stop talking", "cancel", "cancel that", "never mind", "nevermind",
-                "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop")
+                "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop",
+                "멈춰", "멈춰줘", "멈춰 주세요", "그만", "그만해", "그만해줘", "그만 둬", "그만둬", "취소", "취소해", "취소해줘", "됐어", "됐어요",
+                "스톱", "잠깐", "잠깐만", "조용히", "조용히 해", "정지", "중지", "중지해")
         }
         private const val MIN_SPEECH_LEVEL = 0.02f
 
@@ -658,6 +662,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     when {
                         one.length >= 4 && editDistance(one, "jarvis") <= 1 -> { cut = i + 1; break }
                         two.length >= 5 && editDistance(two, "jarvis") <= 1 -> { cut = i + 2; break } // "jar vis"
+                        one == "자비스" || one == "자비스야" -> { cut = i + 1; break }             // Korean "자비스"
+                        two == "헤이자비스" -> { cut = i + 2; break }                                  // "헤이 자비스"
                     }
                 }
             }
