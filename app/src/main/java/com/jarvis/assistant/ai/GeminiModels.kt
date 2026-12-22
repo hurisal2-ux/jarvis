@@ -27,20 +27,29 @@ object GeminiModels {
     )
 
     /**
-     * The best general model among [ids] ("gemini-2.5-flash" or "models/gemini-2.5-flash"): stable before preview, then
-     * the newest version, then Flash (quick enough for a voice assistant) before Pro before Flash-Lite. Null if none fit.
+     * Models Google has retired for new keys: its HTTP 404 message asks new code to use the newer name instead
+     * (gemini-4-argon -> gemini-4-carbon). They are skipped whenever any other chat model is offered.
      */
-    fun pick(ids: List<String>): String? = ids
-        .map { it.removePrefix("models/").trim() }
-        .filter { id -> id.startsWith("gemini-") && NOT_FOR_CHAT.none { it in id } }
-        .distinct()
-        .sortedWith(
+    private val RETIRED = listOf("argon")
+
+    /**
+     * The best general model among [ids] ("gemini-2.5-flash" or "models/gemini-2.5-flash"): stable before preview, then
+     * the newest version, then Flash (quick enough for a voice assistant) before Pro before Flash-Lite. Retired models
+     * such as gemini-4-argon are skipped in favour of the current one (gemini-4-carbon). Null if none fit.
+     */
+    fun pick(ids: List<String>): String? {
+        val chat = ids
+            .map { it.removePrefix("models/").trim() }
+            .filter { id -> id.startsWith("gemini-") && NOT_FOR_CHAT.none { it in id } }
+            .distinct()
+        val current = chat.filter { id -> RETIRED.none { it in id } }
+        return (current.ifEmpty { chat }).sortedWith(
             compareBy<String> { if ("preview" in it || "latest" in it) 1 else 0 }
                 .thenByDescending { version(it) }
                 .thenBy { tier(it) }
                 .thenBy { it.length },
-        )
-        .firstOrNull()
+        ).firstOrNull()
+    }
 
     private fun version(id: String): Double =
         Regex("""^gemini-(\d+(?:\.\d+)?)""").find(id)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
@@ -63,8 +72,12 @@ object GeminiModels {
     /** Forgets the speech model picked for [apiKey] (it stopped working). */
     fun forgetSpeech(apiKey: String) { cache.remove("tts:" + apiKey.hashCode()) }
 
-    /** Forgets the model picked for [config]'s key (it stopped working), so the next [resolve] asks Google again. */
-    fun forget(config: ProviderConfig) { cache.remove(config.apiKey.hashCode().toString()) }
+    /** Forgets the model and model list for [config]'s key (it stopped working), so the next [resolve] asks Google again. */
+    fun forget(config: ProviderConfig) {
+        val key = config.apiKey.hashCode().toString()
+        cache.remove(key)
+        lists.remove(key)
+    }
 
     /** The model to use for [config]: the best one the key can use that hasn't hit its limit. Throws when there is none. */
     fun resolve(http: OkHttpClient, config: ProviderConfig): String {

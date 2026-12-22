@@ -33,6 +33,15 @@ class GeminiModelsTest {
     }
 
     @Test
+    fun aRetiredModelIsSkippedForTheNewerName() {
+        // Google's 404 for gemini-4-argon says new code must use gemini-4-carbon.
+        val ids = listOf("models/gemini-4-argon", "models/gemini-4-carbon", "models/gemini-3.1-flash")
+        assertEquals("gemini-4-carbon", GeminiModels.pick(ids))
+        assertEquals("gemini-4-carbon", GeminiModels.pick(listOf("models/gemini-4-argon", "models/gemini-4-carbon")))
+        assertEquals("gemini-4-carbon", GeminiModels.pick(listOf("gemini-4-carbon")))
+    }
+
+    @Test
     fun emptyOrAutoMeansPickForMe() {
         assertTrue(GeminiModels.isAuto(""))
         assertTrue(GeminiModels.isAuto("Auto"))

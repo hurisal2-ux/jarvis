@@ -99,7 +99,7 @@ class SpeakerAuthActivity : AppCompatActivity() {
                     val sim = if (prev.size > 1) SpeakerAuth.bestScore(emb, prev.dropLast(1)) else 1f
                     val next = firstMissing()
                     if (next < 0) {
-                        ui.status.text = getString(R.string.speaker_enroll_all_done, sim)
+                        ui.status.text = getString(R.string.speaker_enroll_all_done)
                         current = prompts.lastIndex
                     } else {
                         current = next
