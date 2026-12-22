@@ -48,7 +48,7 @@ class OpenAiCompatibleSession(
         .build()
 
     /** The model asked for. "auto" for Gemini becomes a real model on the first request (see [GeminiModels]). */
-    private var model = config.model
+    private var model = if (GeminiModels.isGemini(config)) GeminiModels.cleanId(config.model) else config.model
 
     private val cancelled = AtomicBoolean(false)
     private val activeCall = AtomicReference<Call?>(null)
@@ -213,9 +213,11 @@ class OpenAiCompatibleSession(
         if (gemini && GeminiModels.isAuto(model)) model = GeminiModels.resolve(http, config)
         // A model that hit its limit earlier (today's allowance, or this minute's) is skipped, not asked again.
         else if (gemini && GeminiModels.isLimited(config, model)) runCatching { GeminiModels.alternative(http, config, model) }.getOrNull()?.let { model = it }
-        var retried = false
         var switches = 0
         var waits = 0
+        var autoTried = false
+        val triedModels = HashSet<String>()
+        triedModels += model
         while (true) {
             val bodyText = buildBody(stream).toString()
             Log.i("JarvisTiming", "request provider=${config.preset.label} model=$model stream=$stream local=$onPhone promptChars=${bodyText.length}")
@@ -229,15 +231,25 @@ class OpenAiCompatibleSession(
             activeCall.set(call)
             if (cancelled.get()) call.cancel()
             val response = call.execute()
-            if (response.code == 404 && gemini && !retried) {
-                val retired = model
-                GeminiModels.forget(config)
-                val replacement = runCatching { GeminiModels.resolve(http, config) }.getOrNull()
-                if (replacement != null && replacement != retired) {
+            if (response.code == 404 && gemini) {
+                // Google's 404 may name the model to use instead (gemini-4-argon -> gemini-4-carbon), or the endpoint
+                // may want the ID with the other "models/" prefix. Try that, then the auto-picked model.
+                val errorBody = runCatching { response.peekBody(16 * 1024).string() }.getOrDefault("")
+                val candidates = buildList {
+                    GeminiModels.suggestedReplacement(errorBody)?.let { add(it) }
+                    if (model.startsWith("models/")) add(model.removePrefix("models/")) else add("models/$model")
+                    if (!autoTried) {
+                        autoTried = true
+                        GeminiModels.forget(config)
+                        runCatching { GeminiModels.resolve(http, config) }.getOrNull()?.let { add(it) }
+                    }
+                }
+                val next = candidates.firstOrNull { it.isNotBlank() && it != model && it !in triedModels }
+                if (next != null) {
                     response.close()
-                    Log.w("JarvisAPI", "Gemini model $retired is unavailable; using $replacement")
-                    model = replacement
-                    retried = true
+                    triedModels += next
+                    Log.w("JarvisAPI", "Gemini model $model returned 404; trying $next")
+                    model = next
                     continue
                 }
             }

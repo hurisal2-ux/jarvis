@@ -106,8 +106,10 @@ class ModelEditActivity : AppCompatActivity() {
         }
         ui.baseUrlLayout.error = null
         val key = if (preset.needsKey || preset.id == "custom") ui.apiKey.text.toString().trim() else ""
-        // Gemini picks its own model when the field is left empty or says "auto".
-        val model = ui.model.text.toString().trim().ifBlank { if (preset.id == "gemini") GeminiModels.AUTO else "" }
+        // Gemini picks its own model when the field is left empty or says "auto"; a typed ID is used as typed,
+        // with any "models/" prefix removed ("models/gemini-4-carbon" -> "gemini-4-carbon").
+        val typed = ui.model.text?.toString()?.trim().orEmpty()
+        val model = if (preset.id == "gemini") GeminiModels.cleanId(typed.ifBlank { GeminiModels.AUTO }) else typed
         if (preset.needsKey && key.isBlank()) { ui.apiKeyLayout.error = getString(R.string.paste_api_key); return null }
         if (model.isBlank()) { ui.model.error = getString(R.string.enter_model_id); return null }
         return ModelProfile(
@@ -122,6 +124,7 @@ class ModelEditActivity : AppCompatActivity() {
     }
 
     private fun test() {
+        // Tests exactly what is in the form now (including an unsaved Model ID), never the saved profile.
         if (settings.aiMode == AiMode.OFFLINE) {
             ui.testResult.visibility = View.VISIBLE
             ui.testResult.setTextColor(color(R.color.danger))

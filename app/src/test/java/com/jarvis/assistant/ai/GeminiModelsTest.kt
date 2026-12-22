@@ -45,5 +45,21 @@ class GeminiModelsTest {
     fun emptyOrAutoMeansPickForMe() {
         assertTrue(GeminiModels.isAuto(""))
         assertTrue(GeminiModels.isAuto("Auto"))
+        assertTrue(GeminiModels.isAuto("models/gemini-4-argon"))
+    }
+
+    @Test
+    fun modelIdsAreSentWithoutTheModelsPrefix() {
+        assertEquals("gemini-4-carbon", GeminiModels.cleanId("  models/gemini-4-carbon "))
+        assertEquals("gemini-4-carbon", GeminiModels.cleanId("gemini-4-carbon"))
+        assertEquals("gemini-4-carbon", GeminiModels.CURRENT)
+    }
+
+    @Test
+    fun readsTheReplacementNamedByGoogles404() {
+        val message = "This model models/gemini-4-argon is no longer available to new users. " +
+            "Please update your code to use models/gemini-4-carbon for the latest features and improvements."
+        assertEquals("gemini-4-carbon", GeminiModels.suggestedReplacement(message))
+        assertNull(GeminiModels.suggestedReplacement("models/gemini-4-carbon is not found"))
     }
 }

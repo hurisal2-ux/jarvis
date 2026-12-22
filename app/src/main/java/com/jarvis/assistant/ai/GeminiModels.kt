@@ -16,9 +16,27 @@ import java.util.concurrent.ConcurrentHashMap
 object GeminiModels {
     const val AUTO = "auto"
 
-    fun isAuto(model: String) = model.isBlank() || model.equals(AUTO, ignoreCase = true)
+    /**
+     * The current general Gemini model, as named by Google's 404 for the retired gemini-4-argon. Used when auto picks
+     * from a list that still offers both, and as the model a 404 points new code to.
+     */
+    const val CURRENT = "gemini-4-carbon"
+
+    /** Model IDs are sent without a leading "models/" ("models/gemini-4-carbon" -> "gemini-4-carbon"). */
+    fun cleanId(model: String) = model.trim().removePrefix("models/").trim()
+
+    /** Blank, "auto", or a model Google has retired (which resolves to the current model instead). */
+    fun isAuto(model: String): Boolean {
+        val id = cleanId(model)
+        return id.isBlank() || id.equals(AUTO, ignoreCase = true) || RETIRED.any { it in id }
+    }
 
     fun isGemini(config: ProviderConfig) = config.preset.id == "gemini"
+
+    /** The model Google's 404 asks new code to use ("... please update your code to use models/gemini-4-carbon ..."). */
+    fun suggestedReplacement(errorBody: String): String? =
+        Regex("""use\s+(?:the\s+)?(?:models/)?(gemini-[A-Za-z0-9.\-]+)""", RegexOption.IGNORE_CASE)
+            .find(errorBody)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
     /** Models that can't hold a conversation with tools, or are meant for something else. */
     private val NOT_FOR_CHAT = listOf(
@@ -44,7 +62,8 @@ object GeminiModels {
             .distinct()
         val current = chat.filter { id -> RETIRED.none { it in id } }
         return (current.ifEmpty { chat }).sortedWith(
-            compareBy<String> { if ("preview" in it || "latest" in it) 1 else 0 }
+            compareBy<String> { if (it == CURRENT) 0 else 1 }
+                .thenBy { if ("preview" in it || "latest" in it) 1 else 0 }
                 .thenByDescending { version(it) }
                 .thenBy { tier(it) }
                 .thenBy { it.length },
