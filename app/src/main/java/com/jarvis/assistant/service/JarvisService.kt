@@ -69,6 +69,8 @@ import com.jarvis.assistant.voice.Kokoro
 import com.jarvis.assistant.ui.MainActivity
 import com.jarvis.assistant.voice.CommandListener
 import com.jarvis.assistant.voice.Speaker
+import com.jarvis.assistant.voice.SpeakerAuth
+import com.jarvis.assistant.voice.SpeakerVerifiedListener
 import com.jarvis.assistant.voice.VoiceInput
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -93,6 +95,8 @@ class JarvisService : Service() {
     private lateinit var voice: VoiceInput
     /** Fallback when the offline speech model isn't downloaded. */
     private lateinit var google: CommandListener
+    /** Korean speaker-verified listening: own microphone → voice check → offline Korean recognizer. */
+    private lateinit var speakerVerified: SpeakerVerifiedListener
 
     // The assistant's brain. Created on first use so starting the service stays cheap.
     private val memoryStore by lazy { MemoryStore.get(this) }
@@ -172,6 +176,7 @@ class JarvisService : Service() {
         cancelForeground()
         dropStreamer()
         google.cancel()
+        runCatching { if (::speakerVerified.isInitialized) speakerVerified.cancel() }
         voice.cancelCommand()
         interruptSpeech()
         backgroundDone.clear()
@@ -201,6 +206,7 @@ class JarvisService : Service() {
         voice.onMicProblem = { problem, _ -> onMicProblem(problem) }
         runCatching { setupRuntime() }.onFailure { Log.w(TAG, "runtime setup skipped", it) }
         google = CommandListener(this)
+        speakerVerified = SpeakerVerifiedListener(this)
         privacyPrefs.registerOnSharedPreferenceChangeListener(modeChanged)
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         createChannel()
@@ -227,6 +233,7 @@ class JarvisService : Service() {
                 cancelForeground()
                 voice.cancelCommand()
                 google.cancel()
+                speakerVerified.cancel()
                 stopSpeaking()
                 state = State.IDLE
                 island { it.hide() }
@@ -260,6 +267,7 @@ class JarvisService : Service() {
             Kokoro.unload()
             // The on-device model needs about 1 GB; it starts again by itself when it is next needed.
             runCatching { runtime.stop("low memory") }
+            runCatching { SpeakerAuth.unload() }
         }
     }
 
@@ -311,8 +319,10 @@ class JarvisService : Service() {
         if (!startFailed) {
             voice.release()
             google.cancel()
+            speakerVerified.cancel()
             speaker.shutdown()
         }
+        runCatching { SpeakerAuth.unload() }
         runtime.onStatus = null
         runtime.detach(this)
         history.interruptAll()
@@ -444,6 +454,19 @@ class JarvisService : Service() {
                     speaker.speak(prompt) { island { if (it.isShowing) it.speakingDone() } }
                 }
             }, 700)
+        } else if (useSpeakerVerifiedAsr && !locked) {
+            // Own microphone, owner-voice check, then the offline Korean recognizer: no microphone sharing with Google's app.
+            voice.stop()
+            google.cancel()
+            val heard: (String?) -> Unit = { text -> onHeard(text, followUp, interrupted) }
+            val rejected: () -> Unit = { if (state == State.LISTENING_COMMAND && !destroyed) onSpeakerRejected() }
+            val startListening = {
+                if (state == State.LISTENING_COMMAND && !destroyed) {
+                    update("듣고 있어요…")
+                    speakerVerified.listen(heard, rejected)
+                }
+            }
+            if (followUp) startListening() else say(wakePrompt(), then = startListening)
         } else if (settings.aiMode == AiMode.OFFLINE || locked) {
             state = State.IDLE
             resumeListening()
@@ -472,6 +495,22 @@ class JarvisService : Service() {
 
     /** Offline English recognition, unless the user chose Hindi/Hinglish (then Google's recognizer is used). */
     private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
+
+    /**
+     * Korean speaker-verified commands: Korean mode, speaker check on, models downloaded and the owner's voice enrolled.
+     * The app records the command itself, checks the voice and only then runs the on-device Korean recognizer.
+     */
+    private val useSpeakerVerifiedAsr get() = settings.speechLanguage == "ko" && settings.speakerAuthEnabled &&
+        SpeakerAuth.isReady(this) && SpeakerAuth.enrollCount(this) > 0
+
+    /** Someone who is not the enrolled owner spoke: do nothing, say why, and go back to waiting. */
+    private fun onSpeakerRejected() {
+        if (destroyed) return
+        state = State.IDLE
+        island { it.hide() }
+        update(getString(R.string.speaker_ignored_status))
+        say(getString(R.string.speaker_ignored), interruptible = false) { resumeListening() }
+    }
 
     private fun googleLanguage(): String = ReplyLanguage.recognizerTag(settings.speechLanguage)
 
@@ -1058,7 +1097,8 @@ class JarvisService : Service() {
             return
         }
         // Follow-ups without the wake word, with offline recognition or (online, unlocked) Google's.
-        val canListen = useOfflineAsr || (!locked && settings.aiMode != AiMode.OFFLINE && android.speech.SpeechRecognizer.isRecognitionAvailable(this))
+        val canListen = useOfflineAsr || (useSpeakerVerifiedAsr && !locked) ||
+            (!locked && settings.aiMode != AiMode.OFFLINE && android.speech.SpeechRecognizer.isRecognitionAvailable(this))
         if (settings.followUp && canListen) listen(promptIfQuiet = false, followUp = true)
         else resumeListening()
     }
@@ -1177,6 +1217,10 @@ class JarvisService : Service() {
                     }
                     if (isCancelled) got(null)
                     else if (useOfflineAsr) voice.listenForCommand(10_000) { got(it) }
+                    else if (useSpeakerVerifiedAsr) {
+                        voice.stop()
+                        speakerVerified.listen({ text -> got(text); if (voice.hasWakeWord) voice.start() }, onRejected = { got(null) })
+                    }
                     else if (settings.aiMode == AiMode.OFFLINE) got(null)
                     else { voice.stop(); google.listen(googleLanguage()) { got(it); if (voice.hasWakeWord) voice.start() } }
                 }

@@ -9,6 +9,8 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
+import android.widget.Toast
 import com.jarvis.assistant.R
 import com.jarvis.assistant.Settings
 import com.jarvis.assistant.ai.AiMode
@@ -18,6 +20,7 @@ import com.jarvis.assistant.ai.ServerHealth
 import com.jarvis.assistant.contacts.PermissionActivity
 import com.jarvis.assistant.memory.MemoryActivity
 import com.jarvis.assistant.runtime.EmbeddedRuntime
+import com.jarvis.assistant.voice.SpeakerAuth
 
 /** The "Assistant" card on the Settings page: AI mode, voice language, safety and memory switches, on-phone model status. */
 object AssistantSection {
@@ -51,6 +54,71 @@ object AssistantSection {
             settings.speechLanguage = lang
             langHint.setText(langText(lang))
         }
+
+        // Korean speaker verification: on-device voice check, models and enrollment.
+        val speakerSwitch = view.findViewById<MaterialSwitch>(R.id.speakerAuthSwitch)
+        val threshold = view.findViewById<Slider>(R.id.speakerThreshold)
+        val thresholdLabel = view.findViewById<TextView>(R.id.speakerThresholdLabel)
+        val speakerStatus = view.findViewById<TextView>(R.id.speakerAuthStatus)
+        val modelsButton = view.findViewById<MaterialButton>(R.id.speakerModelsButton)
+        val enrollButton = view.findViewById<MaterialButton>(R.id.speakerEnrollButton)
+        val deleteButton = view.findViewById<MaterialButton>(R.id.speakerDeleteButton)
+        var downloading = false
+        fun refreshSpeaker() {
+            if (downloading) return
+            val ready = SpeakerAuth.isReady(context)
+            val count = SpeakerAuth.enrollCount(context)
+            speakerStatus.text = when {
+                !ready -> context.getString(R.string.speaker_status_no_model)
+                count == 0 -> context.getString(R.string.speaker_status_not_enrolled)
+                else -> context.getString(R.string.speaker_status_ready, count)
+            }
+            modelsButton.isEnabled = !ready
+            modelsButton.setText(if (ready) R.string.speaker_models_ready else R.string.speaker_models_download)
+            enrollButton.isEnabled = ready
+            enrollButton.setText(if (count > 0) R.string.speaker_enroll_again else R.string.speaker_enroll)
+            deleteButton.isEnabled = count > 0
+        }
+        speakerSwitch.isChecked = settings.speakerAuthEnabled
+        speakerSwitch.setOnCheckedChangeListener { _, checked -> settings.speakerAuthEnabled = checked }
+        threshold.value = settings.speakerAuthThreshold.coerceIn(SpeakerAuth.MIN_THRESHOLD, SpeakerAuth.MAX_THRESHOLD)
+        thresholdLabel.text = context.getString(R.string.speaker_threshold_label, threshold.value)
+        threshold.addOnChangeListener { _, v, fromUser ->
+            if (fromUser) settings.speakerAuthThreshold = v
+            thresholdLabel.text = context.getString(R.string.speaker_threshold_label, v)
+        }
+        modelsButton.setOnClickListener {
+            if (downloading || SpeakerAuth.isReady(context)) return@setOnClickListener
+            downloading = true
+            modelsButton.isEnabled = false
+            speakerStatus.text = context.getString(R.string.speaker_models_downloading, 0)
+            Thread({
+                val ok = SpeakerAuth.downloadModels(context) { pct ->
+                    view.post {
+                        if (view.isAttachedToWindow) speakerStatus.text = context.getString(R.string.speaker_models_downloading, pct)
+                    }
+                }
+                view.post {
+                    downloading = false
+                    if (!ok) speakerStatus.setText(R.string.speaker_models_failed)
+                    runCatching { refreshSpeaker() }
+                }
+            }, "jarvis-sv-download").start()
+        }
+        enrollButton.setOnClickListener {
+            if (!SpeakerAuth.isReady(context)) {
+                Toast.makeText(context, R.string.speaker_need_model_first, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (settings.speechLanguage != "ko") Toast.makeText(context, R.string.speaker_ko_only, Toast.LENGTH_SHORT).show()
+            context.startActivity(Intent(context, SpeakerAuthActivity::class.java))
+        }
+        deleteButton.setOnClickListener {
+            SpeakerAuth.clear(context)
+            Toast.makeText(context, R.string.speaker_deleted, Toast.LENGTH_SHORT).show()
+            refreshSpeaker()
+        }
+        refreshSpeaker()
 
         view.findViewById<MaterialSwitch>(R.id.confirmSwitch).apply {
             isChecked = settings.confirmSensitive
@@ -104,7 +172,7 @@ object AssistantSection {
         })
 
         val status = view.findViewById<TextView>(R.id.localStatus)
-        return { refreshStatus(context, settings, view, status); showRuntime(runtime, runtimeStatus, runtimeButton) }
+        return { refreshStatus(context, settings, view, status); showRuntime(runtime, runtimeStatus, runtimeButton); refreshSpeaker() }
     }
 
     private fun showRuntime(rt: EmbeddedRuntime, text: TextView, button: MaterialButton) {

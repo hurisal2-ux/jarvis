@@ -246,4 +246,43 @@
     <string name="steps_load_failed">दर्ज कदम लोड नहीं हो सके।</string>
     <string name="no_steps">इस काम के लिए कोई कदम दर्ज नहीं हुआ।</string>
     <string name="step_of">कदम %1$d / %2$d\n\n%3$s</string>
+
+    <!-- Korean speaker verification (on-device voice check) -->
+    <string name="speaker_auth_title">화자 인증 (내 목소리만 듣기)</string>
+    <string name="speaker_auth_hint">등록한 본인 목소리만 알아듣도록 휴대폰 안에서 화자 인증을 합니다. 명령할 때마다 녹음된 목소리가 등록한 목소리와 비슷할 때만 실행하고, 다르면 무시해요. 목소리 지문과 녹음은 이 휴대폰 밖으로 나가지 않아요.</string>
+    <string name="speaker_auth_switch">내 목소리만 듣기 (화자 인증 사용)</string>
+    <string name="speaker_threshold_label">일치 기준(민감도): %1$.2f · 높일수록 엄격해요</string>
+    <string name="speaker_models_download">화자 인증 모델 준비 (약 101MB)</string>
+    <string name="speaker_models_ready">화자 인증 모델 준비 완료</string>
+    <string name="speaker_models_downloading">모델 다운로드 중… %1$d%%</string>
+    <string name="speaker_models_failed">모델 다운로드 실패 · 인터넷 연결을 확인해 주세요</string>
+    <string name="speaker_status_ready">모델 준비 완료 · 목소리 등록 완료 (%1$d개 문장)</string>
+    <string name="speaker_status_not_enrolled">모델 준비 완료 · 아직 목소리를 등록하지 않았어요</string>
+    <string name="speaker_status_no_model">모델이 필요해요 · 약 101MB 다운로드가 필요해요</string>
+    <string name="speaker_enroll">목소리 등록</string>
+    <string name="speaker_enroll_again">목소리 다시 등록</string>
+    <string name="speaker_delete">등록 삭제</string>
+    <string name="speaker_deleted">등록한 목소리를 삭제했어요</string>
+    <string name="speaker_need_model_first">먼저 화자 인증 모델을 준비해 주세요</string>
+    <string name="speaker_ko_only">한국어 음성 모드에서만 화자 인증이 동작해요</string>
+    <string name="speaker_enroll_title">목소리 등록 (한국어)</string>
+    <string name="speaker_enroll_intro">아래 문장을 하나씩 또렷하게 읽어 주세요. 녹음한 목소리 지문은 이 휴대폰 안에만 저장되고 외부로 전송되지 않아요.</string>
+    <string name="speaker_enroll_step">문장 %1$d / %2$d</string>
+    <string name="speaker_enroll_guide">조용한 곳에서 평소 말투로 읽어 주세요.</string>
+    <string name="speaker_enroll_record">녹음하기</string>
+    <string name="speaker_enroll_recording">듣고 있어요… 문장을 읽어 주세요</string>
+    <string name="speaker_enroll_processing">목소리 확인 중…</string>
+    <string name="speaker_enroll_done_step">녹음 완료 (앞 문장과 유사도 %1$.2f)</string>
+    <string name="speaker_enroll_all_done">4개 문장을 모두 녹음했어요. 저장하고 완료를 눌러 주세요.</string>
+    <string name="speaker_enroll_fail">잘 들리지 않았어요. 조금 더 크게 다시 읽어 주세요.</string>
+    <string name="speaker_enroll_save">저장하고 완료</string>
+    <string name="speaker_enroll_saved">목소리 등록을 저장했어요</string>
+    <string name="speaker_enroll_need_model">화자 인증 모델이 아직 없어요. 설정 화면에서 모델을 먼저 준비해 주세요.</string>
+    <string name="speaker_enroll_close">닫기</string>
+    <string name="speaker_prompt_1">안녕하세요, 지금부터 제 목소리를 등록합니다.</string>
+    <string name="speaker_prompt_2">오늘 날씨가 정말 좋네요.</string>
+    <string name="speaker_prompt_3">카카오톡을 열어서 메시지를 보내 주세요.</string>
+    <string name="speaker_prompt_4">손전등을 켜고 타이머를 맞춰 주세요.</string>
+    <string name="speaker_ignored">등록된 목소리가 아니어서 무시할게요.</string>
+    <string name="speaker_ignored_status">등록된 목소리가 아니에요</string>
 </resources>

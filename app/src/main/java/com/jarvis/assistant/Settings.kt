@@ -286,6 +286,16 @@ class Settings(context: Context) {
         get() = prefs.getString("speech_lang", "en") ?: "en"
         set(v) = prefs.edit().putString("speech_lang", if (v == "hi") "hi" else if (v == "ko") "ko" else "en").apply()
 
+    /** Korean speaker check: only the enrolled voice may run commands (app's own microphone, on-device models). */
+    var speakerAuthEnabled: Boolean
+        get() = prefs.getBoolean("speaker_auth_enabled", false)
+        set(v) = prefs.edit().putBoolean("speaker_auth_enabled", v).apply()
+
+    /** Minimum cosine similarity between a command voice and the enrolled voice (higher = stricter). */
+    var speakerAuthThreshold: Float
+        get() = prefs.getFloat("speaker_auth_threshold", 0.60f).coerceIn(0.35f, 0.85f)
+        set(v) = prefs.edit().putFloat("speaker_auth_threshold", v.coerceIn(0.35f, 0.85f)).apply()
+
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean
         get() = prefs.getBoolean("confirm_sensitive", true)
