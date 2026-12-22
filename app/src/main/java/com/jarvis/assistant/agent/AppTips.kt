@@ -23,7 +23,8 @@ class AppTips(userText: String, private val labelOf: (String) -> String?) {
 
     fun tipsFor(pkg: String, label: String?): List<String> {
         val mine = user.filter { (app, _) -> app == key(pkg) || (label != null && app == key(label)) }.map { it.second }
-        return mine + BUILT_IN[pkg].orEmpty()
+        // The user's own tips come first, then built-in tips, then the foldable screen guides (KakaoTalk, Pickle).
+        return mine + BUILT_IN[pkg].orEmpty() + AppGuides.guideFor(pkg, label)
     }
 
     companion object {

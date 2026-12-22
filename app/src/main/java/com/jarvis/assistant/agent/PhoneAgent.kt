@@ -46,6 +46,8 @@ class PhoneAgent(
 
     /** True while talking to the small model on this phone: shorter prompt, shorter screen list, no screenshots. */
     private var compact = false
+    /** True for the model being tried when a screenshot should go with every observation (screen vision on, vision model). */
+    private var autoVision = false
     /** Tips for the app in front, given once per app per session. */
     private var appTips: AppTips? = null
 
@@ -119,6 +121,7 @@ class PhoneAgent(
     private fun runWith(a11y: JarvisAccessibilityService, task: String, profile: ModelProfile, config: ProviderConfig, takingOver: Boolean): Outcome {
         val name = profile.name
         compact = Endpoints.isLoopback(config.baseUrl)
+        autoVision = canScreenshot && !compact && Vision.autoShareSupported(config.preset.id)
         val sessionStartedAt = android.os.SystemClock.elapsedRealtime()
         val session = Llm.newSession(config, staticPrompt(compact, settings.confirmSensitive), toolSpecs(compact, canScreenshot))
         session.onStatus { host.status(it) }
@@ -134,7 +137,8 @@ class PhoneAgent(
             "\n\nAnother assistant started this task and was interrupted. It already did these actions, in order:\n" +
                 actionLog.joinToString("\n") { "- $it" } + "\nCheck the current screen and continue from there; don't repeat anything already done (for example, don't send a message twice)."
         } else ""
-        var userText: String? = "${earlier}${contextNotes(task, profile)}Task: $task$handover\n\n${observe(a11y)}"
+        val openingImage = openingScreenshot(a11y)
+        var userText: String? = "${earlier}${contextNotes(task, profile)}Task: $task$handover\n\n${openingNote(openingImage)}${observe(a11y)}"
         var outputs = emptyList<ToolOutput>()
         var nudges = 0
 
@@ -144,7 +148,9 @@ class PhoneAgent(
             if (settings.aiMode == com.jarvis.assistant.ai.AiMode.OFFLINE && profile.runtimeClient == null) return Outcome.Done(AgentResult(false, "Offline mode is active."))
             val modelStartedAt = android.os.SystemClock.elapsedRealtime()
             val turn = try {
-                session.send(userText, outputs)
+                // The opening screenshot is taken once and rides on the first message only.
+                if (step == 1 && openingImage != null) session.send(userText, outputs, openingImage.first)
+                else session.send(userText, outputs)
             } catch (e: Exception) {
                 Log.i(TAG, "step=$step model_failed_after=${android.os.SystemClock.elapsedRealtime() - modelStartedAt}ms")
                 if (host.isCancelled) {
@@ -245,10 +251,11 @@ class PhoneAgent(
                 "open_app" -> { settleMs = 2500; a11y.openApp(a.getString("name")) }
                 "wait" -> { settleMs = (a.optDouble("seconds", 2.0) * 1000).toLong().coerceIn(0, 15000); "Waited." }
                 "look_at_screen" -> {
-                    if (!canScreenshot) "Screenshots are not available on this device or are turned off."
+                    if (!canScreenshot || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) "Screenshots are not available on this device or are turned off."
+                    else if (a11y.hasSensitiveWindow()) "Screenshot skipped: this screen has a password field or is private, so its picture is not sent."
                     else {
                         settleMs = 0
-                        val (jpeg, scale) = a11y.screenshot()
+                        val (jpeg, scale) = a11y.screenshot(Vision.MAX_EDGE, Vision.JPEG_QUALITY)
                         image = jpeg
                         "Screenshot attached. It is scaled by $scale: to tap something you see in it, divide its " +
                             "pixel coordinates by $scale and call tap_point with the result."
@@ -280,8 +287,21 @@ class PhoneAgent(
             }
             if (host.isCancelled || message == SensitiveActions.MANUAL) return ToolOutput(call.id, message)
             val screen = observe(a11y)
+            // With screen vision on, every observed screen also carries its picture, so the model can see objects,
+            // photos, icons and options. A private (password) window is skipped inside screenshot() and sends text only.
+            var screenImage = image
+            var screenNote = ""
+            if (image == null && autoVision && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val shot = runCatching { a11y.screenshot(Vision.MAX_EDGE, Vision.JPEG_QUALITY) }
+                    .onFailure { Log.i(TAG, "screen screenshot skipped: ${it.message}") }
+                    .getOrNull()
+                if (shot != null) {
+                    screenImage = shot.first
+                    screenNote = "\n(Current screen screenshot attached, scale ${shot.second}: divide its pixel coordinates by ${shot.second} to use tap_point.)"
+                }
+            }
             Log.i(TAG, "tool=${call.name} action=${actionMs}ms wait=${waitMs}ms total=${android.os.SystemClock.elapsedRealtime() - toolStartedAt}ms")
-            ToolOutput(call.id, "$message\n\n$screen", imageJpeg = image)
+            ToolOutput(call.id, "$message\n\n$screen$screenNote", imageJpeg = screenImage)
         } catch (e: Exception) {
             host.recordStep("Could not finish the ${call.name.replace('_', ' ')} step.")
             Log.w(TAG, "tool ${call.name} failed", e)
@@ -297,10 +317,29 @@ class PhoneAgent(
         return buildString {
             append("Current date/time: $now.\n")
             append(ReplyLanguage.instruction(settings.speechLanguage)).append(" This applies to finish summaries and ask_user questions.\n")
+            if (autoVision && Vision.looksVisual(task)) {
+                append("The request may depend on something that is only visible on the screen (an object in the camera view, a photo, ")
+                append("an icon or an option). Look closely at the attached screenshot; after the screen changes a fresh screenshot ")
+                append("is attached, or call look_at_screen for one.\n")
+            }
             if (notes.isNotEmpty()) append("User notes:\n$notes\n")
             if (memory.isNotEmpty()) append(memory).append('\n')
             append('\n')
         }
+    }
+
+    /** A small JPEG of the current screen for the first message when screen vision is on; null when off, on-phone or private. */
+    private fun openingScreenshot(a11y: JarvisAccessibilityService): Pair<ByteArray, Float>? {
+        if (!autoVision || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching { a11y.screenshot(Vision.MAX_EDGE, Vision.JPEG_QUALITY) }
+            .onFailure { Log.i(TAG, "opening screenshot skipped: ${it.message}") }
+            .getOrNull()
+    }
+
+    /** Tells the model how the opening screenshot is scaled, so its pixel coordinates can be used with tap_point. */
+    private fun openingNote(shot: Pair<ByteArray, Float>?): String {
+        val scale = shot?.second ?: return ""
+        return "A screenshot of the current screen is attached (scale $scale: divide its pixel coordinates by $scale to use tap_point).\n"
     }
 
     private fun observe(a11y: JarvisAccessibilityService): String {
@@ -357,6 +396,8 @@ You are Jarvis, a voice assistant that operates the user's Android phone on thei
 How you see the phone: after every action you receive a fresh list of the on-screen elements, window by window (the app, and the keyboard, dialogs or notification shade when they are open). Each line looks like
   [12] Button "Send" desc="Send message" id=send {click} @(980,2100)
 The number in brackets is the element_id to pass to tap, long_press, type_text and scroll. Ids change after every action, so always use ids from the most recent screen. @(x,y) is the element's centre in screen pixels, for tap_point and swipe. If the element list is empty or doesn't show what you need (games, maps, images, custom-drawn apps), call look_at_screen for a screenshot when it is available.
+Screen vision: when screen vision is on, a screenshot of the current screen is attached with every screen, with a note giving its scale (divide its pixel coordinates by the scale for tap_point). Use the picture for anything that is only visible: an object in the camera view, a photo, an icon, an option or a colour. A password or private screen is never photographed; its message text says so.
+Foldable phones and two-pane apps: on a Galaxy Z Fold with the screen unfolded, apps such as KakaoTalk and Pickle show two panes side by side (a list on the left, the open conversation or chat on the right). Layout tips for the app in front are given before its screen list: follow them to pick the right tab, the room list, the message box and the send button in the correct pane.
 
 Working method:
 - Take one action at a time and check the new screen before deciding the next one.

@@ -47,6 +47,13 @@ interface ChatSession {
     fun send(userText: String?, toolOutputs: List<ToolOutput>): AssistantTurn
 
     /**
+     * Like [send], with a JPEG screenshot of the current screen attached to the user message (vision models).
+     * Sessions that cannot send images ignore it and send the text only.
+     */
+    fun send(userText: String?, toolOutputs: List<ToolOutput>, imageJpeg: ByteArray?): AssistantTurn =
+        send(userText, toolOutputs)
+
+    /**
      * Like [send], but also reports the reply text piece by piece as it arrives, for providers that can stream it. Others
      * report the whole reply once at the end, so callers need no special case.
      */

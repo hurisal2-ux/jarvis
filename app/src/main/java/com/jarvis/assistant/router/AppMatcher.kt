@@ -39,7 +39,7 @@ object AppMatcher {
         listOf("maps", "google maps", "map") to listOf("com.google.android.apps.maps"),
         listOf("photos", "google photos") to listOf("com.google.android.apps.photos"),
         listOf("gallery") to listOf("com.coloros.gallery3d", "com.oplus.gallery", "com.google.android.apps.photos", "com.android.gallery3d"),
-        listOf("camera") to listOf("com.oplus.camera", "com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera"),
+        listOf("camera", "카메라") to listOf("com.sec.android.app.camera", "com.oplus.camera", "com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera"),
         listOf("settings", "setting") to listOf("com.android.settings"),
         listOf("phone", "dialer", "dial pad", "call") to listOf("com.google.android.dialer", "com.android.dialer", "com.oplus.dialer", "com.android.contacts"),
         listOf("contacts", "contact") to listOf("com.google.android.contacts", "com.android.contacts"),

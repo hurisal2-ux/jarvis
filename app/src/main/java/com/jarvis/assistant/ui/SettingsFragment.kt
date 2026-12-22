@@ -96,8 +96,6 @@ class SettingsFragment : Fragment() {
         ui.islandSwitch.setOnCheckedChangeListener { _, v -> settings.showIsland = v }
         ui.bubbleSwitch.isChecked = settings.showBubble
         ui.bubbleSwitch.setOnCheckedChangeListener { _, v -> settings.showBubble = v }
-        ui.screenshotSwitch.isChecked = settings.allowScreenshots
-        ui.screenshotSwitch.setOnCheckedChangeListener { _, v -> settings.allowScreenshots = v }
 
         ui.rerunSetup.setOnClickListener {
             startActivity(Intent(requireContext(), OnboardingActivity::class.java))

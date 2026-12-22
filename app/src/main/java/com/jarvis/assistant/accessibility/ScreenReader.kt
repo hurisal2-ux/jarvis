@@ -120,6 +120,20 @@ object ScreenReader {
     }
 
     /**
+     * True when a window currently on screen holds a password field (or is marked sensitive), so the screen list
+     * withholds it. Screenshots must be skipped for the same screens: a picture would show what the list hides.
+     */
+    fun hasSensitiveWindow(service: AccessibilityService): Boolean {
+        val windows = runCatching { service.windows }.getOrDefault(emptyList())
+        return windows.any { w ->
+            if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return@any false
+            val root = w.root ?: return@any false
+            if (root.packageName?.toString() == service.packageName) return@any false
+            containsSensitiveContent(root)
+        }
+    }
+
+    /**
      * A window with a password field is withheld whole, because a parent may repeat a child's text. Large screens (a
      * YouTube feed has well over a thousand views) used to be withheld too, which left phone control blind in them; now
      * only the first [MAX_INSPECTED] views are inspected, and password fields beyond them are still skipped by [walk].

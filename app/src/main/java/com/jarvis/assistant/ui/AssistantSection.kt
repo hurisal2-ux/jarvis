@@ -55,6 +55,12 @@ object AssistantSection {
             langHint.setText(langText(lang))
         }
 
+        // Screen vision: share a screenshot of the current screen with the model while it works the phone.
+        view.findViewById<MaterialSwitch>(R.id.visionSwitch).apply {
+            isChecked = settings.allowScreenshots
+            setOnCheckedChangeListener { _, checked -> settings.allowScreenshots = checked }
+        }
+
         // Korean speaker verification: on-device voice check, models and enrollment.
         val speakerSwitch = view.findViewById<MaterialSwitch>(R.id.speakerAuthSwitch)
         val threshold = view.findViewById<Slider>(R.id.speakerThreshold)

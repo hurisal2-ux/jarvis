@@ -12,6 +12,7 @@ import android.app.KeyguardManager
 import com.jarvis.assistant.apps.ScreenItem
 import com.jarvis.assistant.apps.YouTubeAction
 import com.jarvis.assistant.agent.SensitiveActions
+import com.jarvis.assistant.agent.Vision
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -125,11 +126,18 @@ class JarvisAccessibilityService : AccessibilityService() {
         return (n.text ?: n.contentDescription)?.toString().orEmpty()
     }
 
-    /** Screenshot as JPEG, scaled so its width is at most [maxWidth]. Returns bytes and the scale used. */
+    /** True when a window on screen has a password field (or is sensitive), so its picture must not be taken either. */
+    fun hasSensitiveWindow(): Boolean = runCatching { ScreenReader.hasSensitiveWindow(this) }.getOrDefault(true)
+
+    /**
+     * Screenshot as JPEG, scaled so its longest edge is at most [maxEdge] pixels. Returns bytes and the scale used.
+     * A private screen (a window with a password field, the same windows [ScreenReader] withholds) is never captured.
+     */
     @RequiresApi(Build.VERSION_CODES.R)
-    fun screenshot(maxWidth: Int = 720): Pair<ByteArray, Float> {
+    fun screenshot(maxEdge: Int = Vision.MAX_EDGE, quality: Int = Vision.JPEG_QUALITY): Pair<ByteArray, Float> {
         requireUnlocked()
         check(Settings(this).allowScreenshots) { "Screenshots are turned off in Settings." }
+        check(!hasSensitiveWindow()) { "A private screen (password field) is showing, so no screenshot was taken." }
         val latch = CountDownLatch(1)
         var result: Pair<ByteArray, Float>? = null
         var error: String? = null
@@ -140,9 +148,10 @@ class JarvisAccessibilityService : AccessibilityService() {
                 val full = hw?.copy(Bitmap.Config.ARGB_8888, false)
                 shot.hardwareBuffer.close()
                 if (full == null) { error = "could not decode screenshot"; latch.countDown(); return }
-                val scale = (maxWidth.toFloat() / full.width).coerceAtMost(1f)
-                val scaled = Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
-                val bytes = ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
+                val scale = Vision.scaleFor(full.width, full.height, maxEdge)
+                val (w, h) = Vision.scaledSize(full.width, full.height, maxEdge)
+                val scaled = if (w == full.width && h == full.height) full else Bitmap.createScaledBitmap(full, w, h, true)
+                val bytes = ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(10, 100), it) }.toByteArray()
                 result = bytes to scale
                 latch.countDown()
             }

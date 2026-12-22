@@ -70,17 +70,27 @@ class OpenAiCompatibleSession(
         }
     }
 
-    override fun send(userText: String?, toolOutputs: List<ToolOutput>): AssistantTurn {
+    override fun send(userText: String?, toolOutputs: List<ToolOutput>): AssistantTurn = sendInternal(userText, toolOutputs, null)
+
+    /** Also attaches [imageJpeg] (a screenshot of the current screen) to the user message. */
+    override fun send(userText: String?, toolOutputs: List<ToolOutput>, imageJpeg: ByteArray?): AssistantTurn =
+        sendInternal(userText, toolOutputs, imageJpeg)
+
+    private fun sendInternal(userText: String?, toolOutputs: List<ToolOutput>, screenJpeg: ByteArray?): AssistantTurn {
         val images = mutableListOf<ByteArray>()
         for (out in toolOutputs) {
             messages += JSONObject().put("role", "tool").put("tool_call_id", out.callId)
                 .put("content", if (out.isError) "ERROR: ${out.text}" else out.text)
             out.imageJpeg?.let { images += it }
         }
-        if (userText != null || images.isNotEmpty()) {
+        // The task text stays in its own message so the history trimming below keeps it; screenshots ride in a
+        // follow-up user message that can be marked "(older screenshot omitted)" once the screen is old.
+        if (userText != null) messages += JSONObject().put("role", "user").put("content", userText)
+        screenJpeg?.let { images += it }
+        if (images.isNotEmpty()) {
             // Tool messages can't carry images, so screenshots go in a follow-up user message.
             val parts = JSONArray()
-            parts.put(JSONObject().put("type", "text").put("text", userText ?: "Screenshot of the current screen:"))
+            parts.put(JSONObject().put("type", "text").put("text", "Screenshot of the current screen:"))
             images.forEach { jpeg ->
                 parts.put(
                     JSONObject().put("type", "image_url").put(
@@ -89,7 +99,7 @@ class OpenAiCompatibleSession(
                     )
                 )
             }
-            messages += JSONObject().put("role", "user").put("content", if (images.isEmpty()) userText else parts)
+            messages += JSONObject().put("role", "user").put("content", parts)
         }
 
         val requestStartedAt = SystemClock.elapsedRealtime()

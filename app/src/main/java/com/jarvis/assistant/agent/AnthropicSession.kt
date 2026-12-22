@@ -68,7 +68,13 @@ internal class AnthropicSession(
         }
     }
 
-    override fun send(userText: String?, toolOutputs: List<ToolOutput>): AssistantTurn {
+    override fun send(userText: String?, toolOutputs: List<ToolOutput>): AssistantTurn = sendInternal(userText, toolOutputs, null)
+
+    /** Also attaches [imageJpeg] (a screenshot of the current screen) to the user message. */
+    override fun send(userText: String?, toolOutputs: List<ToolOutput>, imageJpeg: ByteArray?): AssistantTurn =
+        sendInternal(userText, toolOutputs, imageJpeg)
+
+    private fun sendInternal(userText: String?, toolOutputs: List<ToolOutput>, screenJpeg: ByteArray?): AssistantTurn {
         val blocks = mutableListOf<ContentBlockParam>()
         // All tool results for one assistant turn go back in a single user message.
         for (out in toolOutputs) {
@@ -84,8 +90,9 @@ internal class AnthropicSession(
                     .build()
             )
         }
+        screenJpeg?.let { blocks += ContentBlockParam.ofImage(image(it)) }
         if (userText != null) blocks += ContentBlockParam.ofText(TextBlockParam.builder().text(userText).build())
-        history += MessageParam.builder().role(MessageParam.Role.USER).contentOfBlockParams(blocks).build()
+        if (blocks.isNotEmpty()) history += MessageParam.builder().role(MessageParam.Role.USER).contentOfBlockParams(blocks).build()
 
         val params = MessageCreateParams.builder()
             .model(config.model)

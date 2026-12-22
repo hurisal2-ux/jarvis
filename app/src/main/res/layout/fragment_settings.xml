@@ -409,15 +409,6 @@
                     android:text="@string/show_bubble"
                     android:textColor="@color/text" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/screenshotSwitch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/allow_screenshots"
-                    android:textColor="@color/text"
-                    tools:ignore="HardcodedText" />
-
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Jarvis.Field"
                     android:layout_width="match_parent"

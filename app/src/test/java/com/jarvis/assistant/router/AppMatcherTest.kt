@@ -77,4 +77,11 @@ class AppMatcherTest {
         assertEquals(AppMatcher.skeleton("whatsapp"), AppMatcher.skeleton("vhatsapp"))
         assertNotNull(AppMatcher.skeleton("chrome"))
     }
+
+    @Test fun cameraIsFoundByItsSamsungPackageOrKoreanName() {
+        val galaxy = listOf(AppEntry("카메라", "com.sec.android.app.camera"))
+        assertEquals("com.sec.android.app.camera", AppMatcher.match("카메라", galaxy).app?.packageName)
+        assertEquals("com.sec.android.app.camera", AppMatcher.match("camera", galaxy).app?.packageName)
+        assertEquals("com.sec.android.app.camera", AppMatcher.match("camera", listOf(AppEntry("Camera", "com.sec.android.app.camera"))).app?.packageName)
+    }
 }

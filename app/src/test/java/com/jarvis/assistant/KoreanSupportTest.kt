@@ -57,6 +57,10 @@ class KoreanSupportTest {
         assertEquals(FastCommand.LockScreen, p("화면 잠금"))
         assertEquals(FastCommand.OpenSettings("wifi"), p("와이파이 설정"))
         assertEquals(FastCommand.OpenSettings("wifi", true), p("와이파이 켜"))
+        // The camera opens without a model (no AI server needed), however the Korean phrase ends.
+        for (phrase in listOf("카메라", "카메라 열어", "카메라 열어줘", "카메라 켜", "카메라 켜줘", "카메라 실행", "카메라 실행해", "카메라 앱 실행해줘", "카메라 보여줘")) {
+            assertEquals(phrase, FastCommand.OpenCamera, p(phrase))
+        }
     }
 
     @Test fun koreanQuestionsTimersAndCalls() {

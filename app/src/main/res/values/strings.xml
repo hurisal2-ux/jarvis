@@ -285,4 +285,7 @@
     <string name="speaker_prompt_4">손전등을 켜고 타이머를 맞춰 주세요.</string>
     <string name="speaker_ignored">등록된 목소리가 아니어서 무시할게요.</string>
     <string name="speaker_ignored_status">등록된 목소리가 아니에요</string>
+    <!-- Screen vision (share the screen with the model while it works the phone) -->
+    <string name="share_screen_vision">화면 함께 보기(비전)</string>
+    <string name="share_screen_vision_hint">폰을 조작할 때 현재 화면 스크린샷을 AI에 함께 보내 물건·사진·아이콘·옵션을 알아보게 해요. 비밀번호 화면은 찍지도 보내지도 않아요. 끄면 글자 정보만 사용해요.</string>
 </resources>

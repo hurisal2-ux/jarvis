@@ -80,7 +80,8 @@ object FastCommandRouter {
     private val RUNTIME_DOWNLOAD = Regex("""^(?:download|install|get|set up|setup) (?:the )?(?:offline|local|on device|ondevice) (?:model|ai|brain)$""")
     private val RUNTIME_STATUS = Regex("""^(?:is )?(?:the )?(?:offline|local|on device|ondevice) (?:model|ai|brain) (?:status|running|ready|working)$|^(?:offline|local|on device|ondevice) (?:model|ai|brain) status$""")
 
-    private val CAMERA = Regex("""^(?:open |launch |start )?(?:the )?camera(?: app)?(?: kholo| open karo| chalao| chalu karo| 열어| 열어줘| 켜줘| 실행해| 실행해줘)?$""")
+    // Korean: "카메라", "카메라 열어", "카메라 켜", "카메라 실행" (after Lexicon: "camera", "camera 열어", ...)
+    private val CAMERA = Regex("""^(?:open |launch |start )?(?:the )?camera(?: app| 앱| 어플)?(?: kholo| open karo| chalao| chalu karo| 열어| 열어줘| 열어주세요| 열어라| 열어봐| 켜| 켜줘| 켜주세요| 켜기| 실행| 실행해| 실행해줘| 실행해주세요| 실행시켜| 실행시켜줘| 시작| 시작해| 시작해줘| 보여줘| 보여주세요)?$""")
 
     private val YT_A = Regex("""^(?:open |launch |start )?youtube(?: app)? (?:and |then |aur )?(?:play|watch|chalao|bajao) (.+)$""")
     private val YT_B = Regex("""^(?:play|watch) (.+?) (?:on|in|from) youtube$""")
